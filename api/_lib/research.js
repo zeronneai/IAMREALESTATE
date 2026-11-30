@@ -45,7 +45,10 @@ export async function lookupMany(recs) {
   const out = []
   for (let i = 0; i < recs.length; i += 50) {
     const chunk = recs.slice(i, i + 50)
-    const j = await call('/property/lookup/all-attributes', { requests: chunk.map(r => ({ requestId: r.id, address: { street: r.address, city: r.city || 'El Paso', state: r.state || 'TX', zip: r.zip || undefined } })) })
+    // Only the paid sections we use (each section is billed per home): core = tax assessor, mortgage-liens = open
+    // mortgages and involuntary liens, foreclosure = the notice (lender, trustee, auction). Override: BATCHDATA_DATASETS.
+    const datasets = String(process.env.BATCHDATA_DATASETS || 'core,mortgage-liens,foreclosure').split(',').map(x => x.trim()).filter(Boolean)
+    const j = await call('/property/lookup/all-attributes', { requests: chunk.map(r => ({ requestId: r.id, address: { street: r.address, city: r.city || 'El Paso', state: r.state || 'TX', zip: r.zip || undefined } })), options: { datasets } })
     const props = get(j, 'results.properties') || []
     chunk.forEach((r, k) => {
       const p = props.find(x => get(x, 'meta.requestId', '_requestId', 'requestId') === r.id) || props[k] || null
