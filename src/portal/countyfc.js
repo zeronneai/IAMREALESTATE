@@ -4,6 +4,7 @@
 // rest: county owner and value (TxGIO), sale date, list of the month, map pins and the skip trace (automatic).
 import { t, getLang } from './i18n.js'
 import * as S from './store.js'
+import { researchReady, researchIds } from './propdb.js'
 import { esc, toast, skipTrace } from './ui.js'
 import { opportunities } from './alerts.js'
 
@@ -106,7 +107,10 @@ export async function runCountyImport(data, onStep) {
     markImport()
     // Phones for the new ones, automatic (skips homes that already have phones or were looked up).
     step(t('fc.phones'))
-    const found = await skipTrace(res.ids, { quiet: true }).catch(() => 0)
+    // With the property database connected: full research (mortgages, liens, taxes, notice and phones) by itself.
+    let found = 0
+    if (await researchReady()) { step(t('rs.running')); await researchIds(res.ids, { quiet: true }).catch(() => 0); found = res.ids.filter(id => S.parcel(id)?.contacts?.some(c => c.kind === 'phone')).length }
+    else found = await skipTrace(res.ids, { quiet: true }).catch(() => 0)
     const opp = await syncOpportunities()
     const msg = t('fc.done').replace('{n}', rows.length).replace('{a}', res.added).replace('{p}', found || 0) + (opp ? ' ' + t('fc.opp').replace('{n}', opp) : '')
     step(msg); toast(msg)

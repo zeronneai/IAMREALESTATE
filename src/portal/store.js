@@ -469,6 +469,18 @@ export async function saveSettings(patch) {
   persist(); emit()
 }
 
+// Reload some homes from the database (after the server researched them).
+export async function refreshParcels(ids) {
+  if (!sb || !ids?.length) return
+  const sel = '*, owners(*), contacts(*), foreclosures(*), liens(*), tax_bills(*), activities(*), tasks(*)'
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await sb.from('parcels').select(sel).in('id', ids.slice(i, i + 100))
+    for (const r of data || []) { const p = enrich(fromRow(r)), k = db.parcels.findIndex(x => x.id === p.id); if (k >= 0) db.parcels[k] = p; else db.parcels.push(p) }
+  }
+  persist(); emit()
+}
+export const researched = p => /Property database \(/.test(p?.notes || '')
+
 // ---------- Supabase mapping ----------
 const isUuid = s => /^[0-9a-f-]{36}$/i.test(String(s || ''))
 async function loadRemote() {
