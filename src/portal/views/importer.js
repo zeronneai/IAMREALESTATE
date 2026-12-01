@@ -31,6 +31,7 @@ export function importer(el, q = {}) {
       </ol>
       <div class="toolbar"><button class="btn gold" data-fcopen>${esc(t('fc.open'))}</button>
         <a class="btn ghost" href="${bookmarklet()}" data-fcbm draggable="true" title="${esc(t('fc.bm_tip'))}">${esc(t('fc.bm'))}</a>
+        <button class="btn ghost" data-fcscan title="${esc(t('sc.tip'))}">🔎 ${esc(t('sc.btn'))}</button>
         <span class="muted" style="font-size:12.5px">${esc(t('fc.bm_hint'))}</span></div>
       <div id="fcout" class="muted" style="margin-top:10px;font-size:13.5px"></div>
     </div>
@@ -81,6 +82,22 @@ export function importer(el, q = {}) {
   const fcout = el.querySelector('#fcout'), say = m => { if (fcout.isConnected) fcout.textContent = m }
   el.querySelector('[data-fcopen]').onclick = () => { openCountyMap(); say(t('fc.waiting')) }
   el.querySelector('[data-fcbm]').onclick = e => { e.preventDefault(); toast(t('fc.bm_drag')) }
+  // New notices of sale from the property database: preview first, then add (researched and traced by themselves).
+  el.querySelector('[data-fcscan]').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; say(t('sc.looking'))
+    try {
+      const pv = await api('/api/research', { action: 'scan', dry: true })
+      if (!pv.ok) { say(pv.status === 501 ? t('rs.off') : t('rs.err') + (pv.data?.detail ? ': ' + pv.data.detail : '')); return }
+      const n = (pv.data.preview || []).length
+      if (!n) { say(t('sc.none').replace('{u}', pv.data.upcoming || 0)); return }
+      if (!confirm(t('sc.confirm').replace('{n}', n) + '\n\n' + pv.data.preview.map(x => `${x.address} ${x.zip || ''}${x.auction ? ' · ' + x.auction : ''}`).join('\n'))) { say(''); return }
+      say(t('sc.adding'))
+      const r = await api('/api/research', { action: 'scan' })
+      if (!r.ok) { say(t('rs.err') + (r.data?.detail ? ': ' + r.data.detail : '')); return }
+      say(t('sc.done').replace('{n}', r.data.added || 0).replace('{p}', r.data.phones || 0))
+      setTimeout(() => location.reload(), 2500)
+    } finally { b.disabled = false }
+  }
   if (q.tax) { try { const d = JSON.parse(decodeURIComponent(q.tax)); history.replaceState(null, '', '#/import'); saveTaxData(d) } catch { /* bad link */ } }
   if (q.county && q.county !== 'go') { const data = decodeURIComponent(q.county); history.replaceState(null, '', '#/import'); runCountyImport(data, say) }
   else if (q.county === 'go') el.querySelector('#countyfc').scrollIntoView({ behavior: 'smooth', block: 'start' })

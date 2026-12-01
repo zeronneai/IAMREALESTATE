@@ -144,3 +144,60 @@ export async function researchParcels(db, parcels, { trace = true } = {}) {
   }
   return { looked: recs.length, saved, missing, phones }
 }
+
+// ---------- New foreclosures by themselves (pre-foreclosure search in the county) ----------
+// Finds notices of sale filed recently in El Paso County that are not in the portal yet. Discovery asks only for
+// the cheap sections (basic + foreclosure); the new homes then get the full research and phones.
+// Turned on with BATCHDATA_FC_SCAN=on (so nothing is billed until the team decides). Tunables:
+//   BATCHDATA_FC_QUERY (default "El Paso County, TX"), BATCHDATA_FC_QUICKLIST (default "preforeclosure"),
+//   BATCHDATA_FC_MAX (max new homes per scan, default 60).
+const MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+export const fcScanOn = () => researchReady() && /^(on|1|true|yes)$/i.test(process.env.BATCHDATA_FC_SCAN || '')
+const addrKey = (a, z) => `${String(a || '').toUpperCase().replace(/[.,#]/g, ' ').replace(/\b(APT|UNIT|STE)\b.*$/, '').replace(/\s+/g, ' ').trim()}|${String(z || '').slice(0, 5)}`
+
+export async function scanNewForeclosures(db, org, { since, dry = false } = {}) {
+  const query = process.env.BATCHDATA_FC_QUERY || 'El Paso County, TX'
+  const ql = process.env.BATCHDATA_FC_QUICKLIST || 'preforeclosure'
+  const max = Math.max(1, Math.min(200, +process.env.BATCHDATA_FC_MAX || 60))
+  const today = new Date().toISOString().slice(0, 10)
+  const crit = { query, quickLists: [ql] }
+  if (since) crit.foreclosure = { recordingDate: { minDate: since } }
+  let j
+  try { j = await call('/property/search', { searchCriteria: crit, options: { skip: 0, take: Math.min(100, max * 2), datasets: ['basic', 'foreclosure'] } }) }
+  catch (e) { if (!since) throw e; delete crit.foreclosure; j = await call('/property/search', { searchCriteria: crit, options: { skip: 0, take: Math.min(50, max), datasets: ['basic', 'foreclosure'] } }) }
+  const props = get(j, 'results.properties') || []
+  // Upcoming sales only.
+  const cand = props.map(p => ({ p, f: mapProperty(p).foreclosure, a: get(p, 'address') || {} }))
+    .filter(x => x.a.street && (!x.f?.auction || x.f.auction >= today))
+  // Already in the portal?
+  const zips = [...new Set(cand.map(x => String(x.a.zip || '').slice(0, 5)).filter(Boolean))]
+  const have = new Set()
+  for (let i = 0; i < zips.length; i += 20) {
+    const rows = await (await db.rest(`parcels?org_id=eq.${org.id}&zip=in.(${zips.slice(i, i + 20).join(',')})&select=address,zip`)).json().catch(() => [])
+    for (const r of Array.isArray(rows) ? rows : []) have.add(addrKey(r.address, r.zip))
+  }
+  const fresh = cand.filter(x => !have.has(addrKey(x.a.street, x.a.zip))).slice(0, max)
+  if (dry || !fresh.length) return { found: props.length, upcoming: cand.length, added: 0, preview: fresh.slice(0, 10).map(x => ({ address: x.a.street, zip: x.a.zip, auction: x.f?.auction || null, lender: x.f?.lender || null })) }
+  const H = { 'content-type': 'application/json', Prefer: 'return=representation' }
+  const added = [], bySale = new Map()
+  for (const { p, f, a } of fresh) {
+    const ownerName = get(p, 'owner.fullName', 'owner.names.0.full', 'owner.name') || null
+    const mail = get(p, 'owner.mailingAddress') || {}
+    const ins = await db.rest('parcels', { method: 'POST', headers: H, body: JSON.stringify({ org_id: org.id, address: String(a.street).toUpperCase(), city: a.city || 'El Paso', state: a.state || 'TX', zip: String(a.zip || '').slice(0, 5) || null, lat: num(get(a, 'latitude', 'lat')), lng: num(get(a, 'longitude', 'lng')), tags: ['foreclosure'], status: 'new', source: 'property_db' }) })
+    const row = (await ins.json().catch(() => []))?.[0]
+    if (!row?.id) continue
+    if (ownerName) await db.rest('owners', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ org_id: org.id, parcel_id: row.id, name: String(ownerName).toUpperCase(), mailing_address: mail.street || null, mailing_city: mail.city || null, mailing_state: mail.state || null, mailing_zip: mail.zip || null, is_absentee: !!(mail.street && String(mail.street).toUpperCase() !== String(a.street).toUpperCase()) }) })
+    await db.rest('foreclosures', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ org_id: org.id, parcel_id: row.id, sale_date: f?.auction || null, filing_date: f?.recorded || null, mortgagee: f?.lender || null, trustees: f?.trustee ? [f.trustee] : [], est_loan_balance: f?.unpaid || null, original_loan_amount: f?.loan || null, sale_location: f?.auctionPlace || null, source_url: 'property-db' }) })
+    added.push({ ...row, org_id: org.id, notes: '', tags: ['foreclosure'], contacts: [] })
+    const key = f?.auction || 'sin-fecha'; if (!bySale.has(key)) bySale.set(key, []); bySale.get(key).push(row.id)
+  }
+  // One list per sale date, same names as the county import ("Remates 5 ene 2027").
+  for (const [sale, ids] of bySale) {
+    const name = sale === 'sin-fecha' ? 'Remates nuevos (sin fecha)' : (() => { const [y, m, d] = sale.split('-').map(Number); return `Remates ${d} ${MONTHS_ES[m - 1]} ${y}` })()
+    let list = (await (await db.rest(`lists?org_id=eq.${org.id}&name=eq.${encodeURIComponent(name)}&select=id`)).json().catch(() => []))?.[0]
+    if (!list) list = (await (await db.rest('lists', { method: 'POST', headers: H, body: JSON.stringify({ org_id: org.id, name, description: 'Found by the property database' }) })).json().catch(() => []))?.[0]
+    if (list?.id) await db.rest('list_items', { method: 'POST', headers: { 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify(ids.map(id => ({ list_id: list.id, parcel_id: id }))) })
+  }
+  const r = added.length ? await researchParcels(db, added) : { saved: 0, phones: 0 }
+  return { found: props.length, upcoming: cand.length, added: added.length, researched: r.saved, phones: r.phones }
+}
