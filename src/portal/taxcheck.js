@@ -100,7 +100,7 @@ export function mountTaxBar() {
     const p = S.parcel(st.current)
     bar.innerHTML = `<b>🧾 ${t('tx.bar').replace('{d}', st.done + 1).replace('{t}', st.total)}</b><span>${p ? p.address : ''} · ${t('tx.bar_hint')}</span>
       <button class="btn sm" data-tx="open">${t('tx.reopen')}</button><button class="btn sm ghost" data-tx="skip">${t('tx.skip')}</button><button class="btn sm ghost" data-tx="stop">${t('tx.stop')}</button>`
-    bar.querySelector('[data-tx=open]').onclick = () => { win = null; openCurrent() }
+    bar.querySelector('[data-tx=open]').onclick = () => { try { win?.close() } catch { /* gone */ } win = null; openCurrent(); try { win?.focus() } catch { /* blocked */ } }
     bar.querySelector('[data-tx=skip]').onclick = skipTax
     bar.querySelector('[data-tx=stop]').onclick = stopTaxes
   }

@@ -78,7 +78,8 @@ export function checkLiens(ids) {
 }
 export function skipLien() { if (idx < queue.length) { idx++; openSearch() } }
 export function stopLiens() { queue = []; idx = 0; changed() }
-export function reopenLien() { win = null; openSearch() }
+// Open page again: a fresh tab in front (the old one may be stuck or hidden behind the portal).
+export function reopenLien() { try { win?.close() } catch { /* gone */ } win = window.open(SEARCH, 'iam_clerk_' + Date.now()); try { win?.focus() } catch { /* blocked */ } changed() }
 
 export function listenLiens() {
   if (listening) return; listening = true
