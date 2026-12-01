@@ -3,12 +3,12 @@
 import { sb } from '../_lib/outreach.js'
 import { researchReady, researchParcels, fcScanOn, scanNewForeclosures } from '../_lib/research.js'
 import { siteOrg } from '../_lib/pay.js'
+import { autoMail } from '../_lib/letters.js'
 
 export const config = { maxDuration: 300 }
 
 export default async function handler(req, res) {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'unauthorized' })
-  if (!researchReady()) return res.status(200).json({ ok: true, skipped: 'not_configured' })
   const db = sb(); if (!db.ok) return res.status(500).json({ error: 'db' })
   // 1) New notices of sale in the county, imported and researched by themselves (when turned on).
   let scan = null
@@ -22,6 +22,7 @@ export default async function handler(req, res) {
     } catch (e) { console.error('fc scan', e.message); scan = { error: String(e.message).slice(0, 200) } }
   }
   // 2) Research every upcoming foreclosure that is new or older than 14 days.
+  if (!researchReady()) { let mail = null; try { mail = await autoMail(db, await siteOrg(db)) } catch (e) { mail = { error: String(e.message).slice(0, 200) } } return res.status(200).json({ ok: true, research: 'not_configured', mail }) }
   const today = new Date().toISOString().slice(0, 10), stale = new Date(Date.now() - 14 * 86400e3).toISOString()
   const fcs = await (await db.rest(`foreclosures?sale_date=gte.${today}&select=parcel_id,sale_date&order=sale_date.asc&limit=1000`)).json().catch(() => [])
   const ids = [...new Set((Array.isArray(fcs) ? fcs : []).map(f => f.parcel_id))]
@@ -32,6 +33,12 @@ export default async function handler(req, res) {
   }
   // Soonest auctions first.
   const order = new Map(ids.map((id, k) => [id, k])); todo.sort((a, b) => order.get(a.id) - order.get(b.id))
-  try { res.status(200).json({ ok: true, scan, upcoming: ids.length, ...(await researchParcels(db, todo.slice(0, 150))) }) }
+  try {
+    const r = await researchParcels(db, todo.slice(0, 150))
+    // 3) Postcard to every upcoming foreclosure not mailed yet (when turned on in Settings).
+    let mail = null
+    try { mail = await autoMail(db, await siteOrg(db)) } catch (e) { mail = { error: String(e.message).slice(0, 200) } }
+    res.status(200).json({ ok: true, scan, mail, upcoming: ids.length, ...r })
+  }
   catch (e) { console.error('cron research', e.message); res.status(502).json({ error: 'provider_error', detail: String(e.message).slice(0, 200) }) }
 }

@@ -4,11 +4,12 @@ import { only, guard } from './_lib/util.js'
 import { sb } from './_lib/outreach.js'
 import { researchReady, researchParcels, scanNewForeclosures, fcScanOn } from './_lib/research.js'
 import { siteOrg } from './_lib/pay.js'
+import { mailReady } from './_lib/letters.js'
 
 export const config = { maxDuration: 120 }
 
 export default async function handler(req, res) {
-  if (req.method === 'GET') return res.status(200).json({ ready: researchReady(), scan: fcScanOn() })
+  if (req.method === 'GET') return res.status(200).json({ ready: researchReady(), scan: fcScanOn(), mail: mailReady() })
   if (!only(req, res)) return
   if (!(await guard(req, res))) return
   if (!researchReady()) return res.status(501).json({ error: 'not_configured' })
