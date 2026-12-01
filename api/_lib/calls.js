@@ -79,7 +79,7 @@ When they are done or say goodbye, say a short goodbye and put [END] at the very
   if (call.source === 'phone') {
     return systemPrompt({ ...cfg, hours: officeText(cfg) }, lang) + `
 This is an INCOMING call to the company line${call.data?.after_hours ? ', outside office hours, so nobody from the team is available right now' : ', and nobody from the team could pick up'}. You already greeted the caller.
-Take a complete message: who they are, why they are calling, and the best number and time to call back. If they are calling about selling a house, ask the questions above. If it is about something else (a buyer, a renter, a vendor, a team matter), just take the message.
+First find out why they are calling. Many callers are buyers, renters or current tenants, not sellers: do NOT assume they want to sell. Take a complete message: who they are, why they are calling, the property they are asking about, and the best number and time to call back. Only if they want to sell a house, ask the seller questions above. Keep each reply to one or two short sentences, speak clearly and simply, and if you did not understand, ask them to repeat in a few words.
 If they ask for a person, say someone from the team will call them back${call.data?.after_hours ? ' as soon as the office opens' : ' shortly'}. Never promise an exact time.
 If the caller speaks Spanish, answer in Spanish and put the token [ES] at the very end of your reply. If they speak English, reply in English.`
   }
@@ -163,9 +163,10 @@ export async function alertText({ db, host, orgId, peer, text, reply, who, addre
 // The opening line of an incoming call (from the greeting in the settings).
 export function openingText(cfg, data = {}, lang = 'en') {
   const fill = g => String(g || '').replace(/\{\{(\w+)\}\}/g, (_, k) => cfg[k] ?? '')
-  let t = fill(lang === 'es' ? cfg.greeting_es : cfg.greeting_en)
-  if (data.after_hours) t += lang === 'es' ? ' Ahorita la oficina está cerrada, pero con gusto le ayudo y le paso su mensaje al equipo.' : ' Our office is closed right now, but I can help you and pass your message to the team.'
-  if (data.auto_lang && lang === 'en') t += ' Para español, diga español o marque 2.'
+  // Spanish option first (short), then the open-ended greeting, so Spanish speakers don't wait through English.
+  const g = fill(lang === 'es' ? (cfg.greeting_in_es || cfg.greeting_es) : (cfg.greeting_in_en || cfg.greeting_en))
+  let t = data.auto_lang && lang === 'en' ? `Para español, oprima dos. ${g}` : g
+  if (data.after_hours) t += lang === 'es' ? ' La oficina está cerrada ahorita, pero con gusto le tomo el mensaje.' : ' Our office is closed right now, but I can take a message for the team.'
   return t
 }
 
@@ -176,7 +177,7 @@ export function gatherXml(id, lang, speech, dtmf = false) {
 
 // Audio cache in Supabase Storage (public bucket "voice-cache"): lines that repeat, like the greeting, are made
 // once by Cartesia and then Twilio plays the saved file directly, so the call is answered with no wait.
-export const audioKey = (text, voice, lang) => crypto.createHash('sha1').update(`${voice}|${lang}|${process.env.CARTESIA_MODEL || 'sonic-3.6'}|${text}`).digest('hex')
+export const audioKey = (text, voice, lang) => crypto.createHash('sha1').update(`${voice}|${lang}|${process.env.CARTESIA_MODEL || 'sonic-3.6'}|16k|${text}`).digest('hex')
 export const audioUrl = (db, key) => `${db.url}/storage/v1/object/public/voice-cache/${key}.wav`
 export async function audioCached(db, key) {
   const r = await fetch(audioUrl(db, key), { method: 'HEAD' }).catch(() => null)

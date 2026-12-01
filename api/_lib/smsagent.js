@@ -78,10 +78,15 @@ export async function smsAgentReply({ org, peer, text }) {
   const person = (await q(`people?org_id=eq.${org.id}&phone=ilike.*${ten}*&select=name,kind&limit=1`))?.[0] || null
   const site = process.env.PUBLIC_SITE_URL || 'https://iamrealestate.vercel.app'
 
-  let out = await claude({ system: smsSystemPrompt(c, { listings, person, site }), messages: msgs, max: 260 })
-  const handoff = /\[HANDOFF\]/i.test(out), hot = /\[HOT\]/i.test(out)
+  // Nobody is left without an answer: one retry if the AI fails, and a short polite reply (plus a handoff to the
+  // team) if it still fails or only returned a tag, e.g. for questions it can't answer (office hours, rent invites).
+  const spanish = /[áéíóúñ¿¡]|\b(hola|buenas|quisiera|gracias|casa|renta|cita|cuánto|cuanto|por favor|departamento)\b/i.test(text)
+  const fallback = spanish ? `Gracias por escribir a ${c.company}. Ya le pasé su mensaje al equipo y le contestan en breve.` : `Thanks for texting ${c.company}! I passed your message to the team and someone will get back to you shortly.`
+  let out = ''
+  for (let i = 0; i < 2 && !out; i++) { try { out = await claude({ system: smsSystemPrompt(c, { listings, person, site }), messages: msgs, max: 300 }) } catch (e) { console.error('sms agent claude', e.message) } }
+  let handoff = /\[HANDOFF\]/i.test(out), hot = /\[HOT\]/i.test(out)
   out = out.replace(/\[(HANDOFF|HOT)\]/gi, '').replace(/\[END\]/gi, '').replace(/[–—]/g, ',').trim()
-  if (!out) return null
+  if (!out) { out = fallback; handoff = true }
   return { reply: out.slice(0, 600), handoff, hot, person }
 }
 

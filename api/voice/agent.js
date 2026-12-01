@@ -66,7 +66,7 @@ export default async function handler(req, res) {
     if (!msgs.length || msgs[0].role !== 'user') msgs.unshift({ role: 'user', content: '(The call just connected. They answered the phone. Say your opening now.)' })
     const raw = await claude({ system: callPrompt(call, cfg), messages: msgs.slice(-30), max: 220 }).catch(() => '')
     end = /\[END\]/.test(raw); optout = /\[OPTOUT\]/.test(raw)
-    if (call.source === 'phone' && /\[ES\]/.test(raw)) lang = 'es'
+    if (call.source === 'phone' && /\[ES\]/.test(raw) && /[áéíóúñ¿]|\b(hola|sí|si|quiero|casa|renta|vender|comprar|bueno|gracias|necesito|tengo)\b/i.test(said)) lang = 'es'
     reply = raw.replace(/\[(END|OPTOUT|ES)\]/g, '').replace(/[—–]/g, ', ').trim() || (lang === 'es' ? 'Perdón, ¿me lo repite?' : 'Sorry, could you say that again?')
   }
   tr.push({ role: 'agent', text: reply })

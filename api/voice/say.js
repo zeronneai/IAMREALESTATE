@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.CARTESIA_API_KEY}`, 'Cartesia-Version': process.env.CARTESIA_VERSION || '2026-08-14', 'Content-Type': 'application/json' },
     // 8 kHz mono WAV is what a phone line plays, so it starts faster.
-    body: JSON.stringify({ model_id: process.env.CARTESIA_MODEL || 'sonic-3.6', transcript: text, voice: { id: voice }, language: lang, output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 8000 } }),
+    body: JSON.stringify({ model_id: process.env.CARTESIA_MODEL || 'sonic-3.6', transcript: text, voice: { id: voice }, language: lang, output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 16000 } }),
   }).catch(() => null)
   if (!r || !r.ok) return res.status(502).end()
   const buf = Buffer.from(await r.arrayBuffer())

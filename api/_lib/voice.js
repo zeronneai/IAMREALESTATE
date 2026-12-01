@@ -3,6 +3,9 @@ export const DEFAULT_AGENT = {
   name: 'Ava', lang: 'auto', company: 'I AM Real Estate',
   greeting_en: 'Hi, thanks for calling {{company}}. This is {{name}}, the virtual assistant. Are you calling about a property you might want to sell?',
   greeting_es: 'Hola, gracias por llamar a {{company}}. Habla {{name}}, la asistente virtual. ¿Llama por una propiedad que le gustaría vender?',
+  // Incoming calls to the company line: buyers, renters and tenants call too, so the opening is open-ended.
+  greeting_in_en: 'Thanks for calling {{company}}. This is {{name}}, the virtual assistant. How can I help you today?',
+  greeting_in_es: 'Gracias por llamar a {{company}}. Habla {{name}}, la asistente virtual. ¿En qué le puedo ayudar?',
   ask: ['address', 'motivation', 'timeline', 'condition', 'price', 'callback'],
   hours: 'Mon to Sat 9 am to 5 pm', transfer: '', notes: '',
 }
