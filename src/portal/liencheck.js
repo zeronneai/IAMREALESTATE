@@ -93,7 +93,12 @@ export function listenLiens() {
     if (e.data?.type === 'iam-clerk-rows' && Array.isArray(e.data.rows)) {
       if (!p) return toast(t('ln.noqueue'))
       const rows = e.data.rows.filter(r => Array.isArray(r) && r.length >= 5).map(r => r.map(x => String(x).slice(0, 120)))
-      const a = analyze(p, rows, +e.data.total || rows.length)
+      let a = analyze(p, rows, +e.data.total || rows.length)
+      // The Clerk came back to the search form with a message (no records, or too many to list): save that instead of looping.
+      if (e.data.empty && /too many|more than|refine|exceed|maximum/i.test(String(e.data.msg || ''))) {
+        const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        a = { note: `Clerk records (owner name search, ${day}): too many records under this name to read automatically, check by hand.`, liens: [], dots: 0, flagged: 0 }
+      }
       await S.setClerkLiens(p.id, a)
       toast(`${p.address}: ${a.dots ? t('ln.dots').replace('{n}', a.dots) : t('ln.nodots')}${a.flagged ? ' · ' + t('ln.flag').replace('{n}', a.flagged) : ''}`, 4500)
       idx++; openSearch()
