@@ -1214,3 +1214,4 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .jt-row input, .jt-row select { min-width: 0; }
 
 .jf-new { border-color: var(--gold, #d4a843) !important; box-shadow: 0 0 0 2px rgba(212,168,67,.25); }
+.pl-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 36px; }

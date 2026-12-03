@@ -7,7 +7,7 @@
 //   POST /api/voice/call             a call comes in
 //   POST /api/voice/call?after=1&id= the team's phone stopped ringing
 //   POST /api/voice/call?status=1    the call ended (number status callback)
-import { e164, sb, twilioValid } from '../_lib/outreach.js'
+import { e164, sb, twilioValid, orgByNumber } from '../_lib/outreach.js'
 import crypto from 'node:crypto'
 import { officeOpen, finishCall, openingText, gatherXml, speakXml, pickVoice, audioKey, audioUrl, audioCached } from '../_lib/calls.js'
 import { DEFAULT_AGENT } from '../_lib/voice.js'
@@ -35,7 +35,7 @@ export default async function handler(req, res) {
 
   const to = e164(p.To)
   const from = e164(p.From) || (/^\+\d{8,15}$/.test(String(p.From || '')) ? String(p.From) : null)
-  const org = db.ok && to ? (await (await db.rest(`orgs?sms_number=eq.${encodeURIComponent(to)}&select=id,name`)).json().catch(() => []))?.[0] : null
+  const { org, line } = db.ok && to ? await orgByNumber(db, to, 'id,name') : { org: null, line: null }
   const va = org ? (await (await db.rest(`settings?org_id=eq.${org.id}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {} : {}
   const cfg = { ...DEFAULT_AGENT, ...va, company: org?.name || DEFAULT_AGENT.company }
   const company = org?.name || 'I AM Real Estate'
@@ -56,11 +56,11 @@ export default async function handler(req, res) {
 
   // A call comes in: save it, then ring the team (office hours) or let the AI answer.
   const open = officeOpen(cfg)
-  const fwd = e164(cfg.transfer)
+  const fwd = e164(line?.ring) || e164(cfg.transfer) // each line can ring its own person
   const lang = cfg.lang === 'es' ? 'es' : 'en'
   if (!org) return out(res, voicemail)
   const id = crypto.randomUUID()
-  const data = { after_hours: !open, auto_lang: cfg.lang !== 'en' && cfg.lang !== 'es' }
+  const data = { after_hours: !open, auto_lang: cfg.lang !== 'en' && cfg.lang !== 'es', ...(line ? { line: line.label || to, line_number: to } : {}) }
   const row = { id, org_id: org.id, source: 'phone', direction: 'in', phone: from, lang, transcript: [], status: 'ringing', call_sid: p.CallSid || null, data }
   if (open && fwd) {
     await db.rest('voice_calls', { method: 'POST', body: JSON.stringify(row) })

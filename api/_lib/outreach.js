@@ -112,3 +112,17 @@ export async function stopOnReply(orgId, peer, channel) {
   const hit = (rows || []).filter(e => e.sequences?.stop_on_reply !== false && (channel === 'sms' ? e164(e.phone) === peer : String(e.email || '').toLowerCase() === peer))
   for (const e of hit) await db.rest(`enrollments?id=eq.${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'replied' }) })
 }
+
+// Which company owns this phone number, and which line it is. The main number is orgs.sms_number; more numbers
+// (ported from HighLevel, one per area) live in settings "phoneLines": { lines: [{ number, label, ring }] }.
+export async function orgByNumber(db, to, select = 'id,name,active') {
+  if (!to) return { org: null, line: null }
+  const org = (await (await db.rest(`orgs?sms_number=eq.${encodeURIComponent(to)}&select=${select}`)).json().catch(() => []))?.[0]
+  const set = await (await db.rest(`settings?key=eq.phoneLines&value=cs.${encodeURIComponent(JSON.stringify({ lines: [{ number: to }] }))}&select=org_id,value`)).json().catch(() => [])
+  const hit = Array.isArray(set) ? set[0] : null
+  const line = hit ? (hit.value?.lines || []).find(l => l.number === to) || null : null
+  if (org) return { org, line }
+  if (!hit) return { org: null, line: null }
+  const o2 = (await (await db.rest(`orgs?id=eq.${hit.org_id}&select=${select}`)).json().catch(() => []))?.[0] || null
+  return { org: o2, line }
+}

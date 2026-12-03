@@ -2,7 +2,7 @@
 // Also receives delivery status updates (?status=1). Replies land in Conversations; STOP opts the number out.
 import { alertText, jarvisTeamNumbers, jarvisText } from '../_lib/calls.js'
 import { pushOrg } from '../_lib/push.js'
-import { e164, STOP_WORDS, START_WORDS, sb, twilioValid, stopOnReply } from '../_lib/outreach.js'
+import { e164, STOP_WORDS, START_WORDS, sb, twilioValid, stopOnReply, orgByNumber } from '../_lib/outreach.js'
 import { smsAgentReply, xmlEscape } from '../_lib/smsagent.js'
 
 export default async function handler(req, res) {
@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   const intl = !e164(p.From) && /^\+\d{8,15}$/.test(String(p.From || '').replace(/[^\d+]/g, ''))
   const to = e164(p.To), from = e164(p.From) || (intl ? String(p.From).replace(/[^\d+]/g, '') : null), text = String(p.Body || '').slice(0, 1600)
   if (!to || !from) return empty()
-  const orgRow = (await (await db.rest(`orgs?sms_number=eq.${encodeURIComponent(to)}&select=id,name,active`)).json())?.[0]
+  const { org: orgRow } = await orgByNumber(db, to, 'id,name,active')
   const org = orgRow?.id
   if (!org) return empty()
   const last = (await (await db.rest(`messages?org_id=eq.${org}&peer=eq.${encodeURIComponent(from)}&parcel_id=not.is.null&select=parcel_id&order=created_at.desc&limit=1`)).json())?.[0]

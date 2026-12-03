@@ -73,6 +73,12 @@ export async function settingsView(el) {
           <button type="button" class="btn sm ghost" data-jtadd style="justify-self:start">+ ${esc(t('jt.add'))}</button>
           <label class="chk"><input type="checkbox" name="on" ${jt.on === false ? '' : 'checked'}> ${esc(t('jt.on'))}</label>
           <div style="display:flex;justify-content:flex-end"><button class="btn sm gold">${esc(t('s.save'))}</button></div></form></div>` })() : ''}
+      ${admin ? (() => { const pl = (S.settings().phoneLines || {}).lines || []
+        const rows = (pl.length ? pl : [{ number: '', label: '', ring: '' }]).map(l => `<div class="jt-row pl-row"><input name="num" type="tel" value="${esc(String(l.number || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'))}" placeholder="${esc(t('pl.number'))}"><input name="label" value="${esc(l.label || '')}" placeholder="${esc(t('pl.label'))}"><input name="ring" type="tel" value="${esc(String(l.ring || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'))}" placeholder="${esc(t('pl.ring'))}"><button type="button" class="btn sm ghost" data-pldel>✕</button></div>`).join('')
+        return `<div class="card fade-in"><h3>☎️ ${esc(t('pl.title'))}</h3><p class="lead">${esc(t('pl.lead'))}</p>
+        <form data-plform style="display:grid;gap:10px"><div data-plrows style="display:grid;gap:8px">${rows}</div>
+          <button type="button" class="btn sm ghost" data-pladd style="justify-self:start">+ ${esc(t('pl.add'))}</button>
+          <div style="display:flex;justify-content:flex-end"><button class="btn sm gold">${esc(t('s.save'))}</button></div></form></div>` })() : ''}
       <div class="card fade-in" id="pushcard"><h3>🔔 ${esc(t('pu.title'))}<span class="r pill" data-pustate>…</span></h3><p class="lead">${esc(t('pu.lead'))}</p>
         <form data-puform style="display:grid;gap:8px">${['texts', 'leads', 'payments', 'jarvis'].map(k => `<label class="chk"><input type="checkbox" name="${k}" checked> ${esc(t('pu.k_' + k))}</label>`).join('')}
           <p class="muted" data-punote style="font-size:12px;margin:0"></p>
@@ -224,6 +230,17 @@ export async function settingsView(el) {
       const people = [...jtf.querySelectorAll('.jt-row')].map(r => ({ name: r.querySelector('[name=n]').value.trim(), phone: r.querySelector('[name=p]').value.replace(/[^\d+]/g, ''), lang: r.querySelector('[name=l]').value, kinds: K.filter(k => r.querySelector(`[name=k_${k}]`).checked), call: r.querySelector('[name=c]').checked }))
         .filter(p => p.phone.replace(/\D/g, '').length >= 10)
       try { await S.saveSettings({ jarvisTexts: { on: jtf.on.checked, people } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }
+    })
+  }
+  const plf = el.querySelector('[data-plform]')
+  if (plf) {
+    plf.addEventListener('click', e => { if (e.target.closest('[data-pldel]')) e.target.closest('.pl-row').remove() })
+    plf.querySelector('[data-pladd]').onclick = () => { const r = plf.querySelector('.pl-row'); const n = r ? r.cloneNode(true) : null; if (!n) return; n.querySelectorAll('input').forEach(i => { i.value = '' }); plf.querySelector('[data-plrows]').append(n) }
+    const e164 = v => { const d = String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return d.length === 10 ? '+1' + d : '' }
+    plf.addEventListener('submit', async e => {
+      e.preventDefault()
+      const lines = [...plf.querySelectorAll('.pl-row')].map(r => ({ number: e164(r.querySelector('[name=num]').value), label: r.querySelector('[name=label]').value.trim().slice(0, 40), ring: e164(r.querySelector('[name=ring]').value) })).filter(l => l.number)
+      try { await S.saveSettings({ phoneLines: { lines } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }
     })
   }
   el.querySelector('[data-acqform]')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.saveSettings({ acqAuto: new FormData(e.target).get('acq') }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
