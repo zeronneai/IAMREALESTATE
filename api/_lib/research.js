@@ -150,7 +150,7 @@ export async function researchParcels(db, parcels, { trace = true } = {}) {
 // the cheap sections (basic + foreclosure); the new homes then get the full research and phones.
 // Turned on with BATCHDATA_FC_SCAN=on (so nothing is billed until the team decides). Tunables:
 //   BATCHDATA_FC_QUERY (default "El Paso County, TX"), BATCHDATA_FC_QUICKLIST (default "preforeclosure"),
-//   BATCHDATA_FC_MAX (max new homes per scan, default 60).
+//   BATCHDATA_FC_MAX (max new homes per scan, default 25).
 const MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 export const fcScanOn = () => researchReady() && /^(on|1|true|yes)$/i.test(process.env.BATCHDATA_FC_SCAN || '')
 const addrKey = (a, z) => `${String(a || '').toUpperCase().replace(/[.,#]/g, ' ').replace(/\b(APT|UNIT|STE)\b.*$/, '').replace(/\s+/g, ' ').trim()}|${String(z || '').slice(0, 5)}`
@@ -158,7 +158,7 @@ const addrKey = (a, z) => `${String(a || '').toUpperCase().replace(/[.,#]/g, ' '
 export async function scanNewForeclosures(db, org, { since, dry = false } = {}) {
   const query = process.env.BATCHDATA_FC_QUERY || 'El Paso County, TX'
   const ql = process.env.BATCHDATA_FC_QUICKLIST || 'preforeclosure'
-  const max = Math.max(1, Math.min(200, +process.env.BATCHDATA_FC_MAX || 60))
+  const max = Math.max(1, Math.min(200, +process.env.BATCHDATA_FC_MAX || 25))
   const today = new Date().toISOString().slice(0, 10)
   const crit = { query, quickLists: [ql] }
   if (since) crit.foreclosure = { recordingDate: { minDate: since } }

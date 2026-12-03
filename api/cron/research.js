@@ -23,22 +23,24 @@ export default async function handler(req, res) {
   }
   // 2) Research every upcoming foreclosure that is new or older than 14 days.
   if (!researchReady()) { let mail = null; try { mail = await autoMail(db, await siteOrg(db)) } catch (e) { mail = { error: String(e.message).slice(0, 200) } } return res.status(200).json({ ok: true, research: 'not_configured', mail }) }
+  // Spending cap: at most BATCHDATA_DAILY_MAX homes a day (default 25, about 8 USD), soonest auctions first.
+  const cap = Math.max(0, Math.min(150, +(process.env.BATCHDATA_DAILY_MAX ?? 25)))
   const today = new Date().toISOString().slice(0, 10), stale = new Date(Date.now() - 14 * 86400e3).toISOString()
   const fcs = await (await db.rest(`foreclosures?sale_date=gte.${today}&select=parcel_id,sale_date&order=sale_date.asc&limit=1000`)).json().catch(() => [])
   const ids = [...new Set((Array.isArray(fcs) ? fcs : []).map(f => f.parcel_id))]
   const todo = []
-  for (let i = 0; i < ids.length && todo.length < 150; i += 100) {
+  for (let i = 0; i < ids.length && todo.length < cap; i += 100) {
     const rows = await (await db.rest(`parcels?id=in.(${ids.slice(i, i + 100).join(',')})&or=(research_at.is.null,research_at.lt.${encodeURIComponent(stale)})&select=id,org_id,address,city,state,zip,notes,tags,contacts(kind,value)`)).json().catch(() => [])
     if (Array.isArray(rows)) todo.push(...rows)
   }
   // Soonest auctions first.
   const order = new Map(ids.map((id, k) => [id, k])); todo.sort((a, b) => order.get(a.id) - order.get(b.id))
   try {
-    const r = await researchParcels(db, todo.slice(0, 150))
+    const r = await researchParcels(db, todo.slice(0, cap))
     // 3) Postcard to every upcoming foreclosure not mailed yet (when turned on in Settings).
     let mail = null
     try { mail = await autoMail(db, await siteOrg(db)) } catch (e) { mail = { error: String(e.message).slice(0, 200) } }
-    res.status(200).json({ ok: true, scan, mail, upcoming: ids.length, ...r })
+    res.status(200).json({ ok: true, scan, mail, upcoming: ids.length, cap, ...r })
   }
   catch (e) { console.error('cron research', e.message); res.status(502).json({ error: 'provider_error', detail: String(e.message).slice(0, 200) }) }
 }
