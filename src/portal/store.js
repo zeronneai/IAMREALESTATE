@@ -297,6 +297,36 @@ export async function saveInventory(item) {
   }
   persist(); emit(); return item
 }
+// Rehab: itemized repairs per home. Loaded when the rehab window opens; the total spent updates the home.
+export async function rehabItems(invId) {
+  if (!sb || !isUuid(invId)) return (db.rehab ||= {})[invId] || []
+  const { data, error } = await sb.from('rehab_items').select('*').eq('inventory_id', invId).order('created_at')
+  if (error) throw new Error(/relation|schema cache/i.test(error.message) ? t('rh.e_sql') : t('team.e_error'))
+  return (data || []).map(r => ({ id: r.id, area: r.area || '', item: r.item, vendor: r.vendor || '', estimate: r.estimate == null ? null : +r.estimate, actual: r.actual == null ? null : +r.actual, status: r.status, notes: r.notes || '' }))
+}
+async function rehabTotals(invId, list) {
+  const v = db.inventory.find(x => x.id === invId); if (!v) return
+  const spent = list.reduce((a, r) => a + (+r.actual || 0), 0)
+  v.rehabItems = list
+  if (list.length && spent !== (v.rehabActual || 0)) await saveInventory({ ...v, rehabActual: spent })
+  else { persist(); emit() }
+}
+export async function saveRehabItem(invId, it) {
+  const row = { inventory_id: invId, area: it.area || null, item: it.item, vendor: it.vendor || null, estimate: it.estimate === '' || it.estimate == null ? null : +it.estimate, actual: it.actual === '' || it.actual == null ? null : +it.actual, status: it.status || 'todo', notes: it.notes || null }
+  if (!sb || !isUuid(invId)) {
+    const l = ((db.rehab ||= {})[invId] ||= []); const i = l.findIndex(x => x.id === it.id)
+    const v = { ...it, id: it.id || uid('rh'), estimate: row.estimate, actual: row.actual }; if (i >= 0) l[i] = v; else l.push(v)
+    return rehabTotals(invId, l)
+  }
+  const q = it.id && isUuid(it.id) ? sb.from('rehab_items').update(row).eq('id', it.id) : sb.from('rehab_items').insert(row)
+  const { error } = await q; if (error) throw new Error(/relation|schema cache/i.test(error.message) ? t('rh.e_sql') : t('team.e_error'))
+  return rehabTotals(invId, await rehabItems(invId))
+}
+export async function deleteRehabItem(invId, id) {
+  if (!sb || !isUuid(invId)) { db.rehab[invId] = (db.rehab[invId] || []).filter(x => x.id !== id); return rehabTotals(invId, db.rehab[invId]) }
+  await sb.from('rehab_items').delete().eq('id', id)
+  return rehabTotals(invId, await rehabItems(invId))
+}
 // Save map coordinates for several homes at once (one repaint, not one per home).
 export async function setInventoryGeo(pairs) {
   for (const { id, lat, lng } of pairs) {

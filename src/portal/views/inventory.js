@@ -49,7 +49,7 @@ export function inventoryView(el) {
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h4>${esc(v.address)}</h4><select class="inv-move pill ${statCls[v.status]}" data-move="${esc(v.id)}" title="${esc(t('inv.move'))}">${STAT.map(s => `<option value="${s}" ${v.status === s ? 'selected' : ''}>${esc(t('is.' + s))}</option>`).join('')}</select></div>
       <div class="row"><span>${esc(t('inv.acquired'))}</span><b>${esc(date(v.acquiredOn))} · ${m.months} mo</b></div>
       <div class="row"><span>${esc(t('inv.purchase'))}</span><b>${money(v.purchasePrice)}</b></div>
-      <div><div class="row"><span>${esc(t('inv.rehab'))}</span><b>${money(v.rehabActual)} / ${money(v.rehabBudget)}</b></div><div class="prog ${over ? 'over' : ''}" style="margin-top:6px"><i style="width:${Math.min(100, ((v.rehabActual || 0) / Math.max(1, v.rehabBudget || 1)) * 100)}%"></i></div></div>
+      <div><div class="row"><span>${esc(t('inv.rehab'))} <button class="linkish" data-rehab="${esc(v.id)}">🔨 ${esc(t('rh.open'))}</button></span><b>${money(v.rehabActual)} / ${money(v.rehabBudget)}</b></div><div class="prog ${over ? 'over' : ''}" style="margin-top:6px"><i style="width:${Math.min(100, ((v.rehabActual || 0) / Math.max(1, v.rehabBudget || 1)) * 100)}%"></i></div></div>
       ${v.soldPrice || v.listPrice ? `<div class="row"><span>${esc(t(v.soldPrice ? 'inv.sold' : 'inv.list'))}</span><b>${money(v.soldPrice || v.listPrice)}</b></div>` : ''}
       ${v.status === 'rented' ? `<div class="row"><span>${esc(t('inv.tenant'))}</span><b>${esc(v.tenant || 'n/a')} · ${money(v.rent)}/mo</b></div>` : ''}
       ${v.mortgage ? `<div class="row"><span>${esc(t('m.lender'))}</span><b>${esc(v.mortgage.lender)} ··${esc(v.mortgage.last4 || '')}</b></div>` : ''}
@@ -60,7 +60,8 @@ export function inventoryView(el) {
   el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { filter = b.dataset.s; inventoryView(el) })
   el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] })
   el.querySelectorAll('[data-move]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = async () => { const v = S.inventory().find(x => x.id === sel.dataset.move); try { await S.saveInventory({ ...v, status: sel.value }); toast(t('toast.saved')) } catch (err) { toast(err.message) } inventoryView(el) } })
-  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move]')) editInventory(S.inventory().find(v => v.id === c.dataset.id)) })
+  el.querySelectorAll('[data-rehab]').forEach(b => b.onclick = e => { e.stopPropagation(); rehabModal(S.inventory().find(x => x.id === b.dataset.rehab), () => inventoryView(el)) })
+  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab]')) editInventory(S.inventory().find(v => v.id === c.dataset.id)) })
   el.querySelectorAll('[data-pub]').forEach(b => b.onclick = async e => {
     e.stopPropagation()
     const v = S.inventory().find(x => x.id === b.dataset.pub)
@@ -151,5 +152,53 @@ export function publishEditor(v, { publishAfter = true } = {}) {
       }
     }
     paint()
+  }, { wide: true })
+}
+
+// ---------- Rehab: notes, itemized repairs and budget per home ----------
+const RH_STATUS = ['todo', 'doing', 'done']
+export async function rehabModal(v, done = () => {}) {
+  let list = []
+  try { list = await S.rehabItems(v.id) } catch (err) { return toast(err.message) }
+  const draw = (box) => {
+    const est = list.reduce((a, r) => a + (+r.estimate || 0), 0), spent = list.reduce((a, r) => a + (+r.actual || 0), 0)
+    const budget = +v.rehabBudget || 0, pct = budget ? spent / budget : 0, doneN = list.filter(r => r.status === 'done').length
+    box.querySelector('[data-rhsum]').innerHTML = `
+      <div class="pf-kpi"><small>${esc(t('rh.budget'))}</small><b>${money(budget)}</b><span class="muted">${esc(t('rh.estimated'))} ${money(est)}</span></div>
+      <div class="pf-kpi"><small>${esc(t('rh.spent'))}</small><b class="${pct > 1 ? 'neg' : ''}">${money(spent)}</b><span class="muted">${budget ? Math.round(pct * 100) + '%' : ''} ${pct > 1 ? esc(t('rh.over')) : pct >= .9 ? esc(t('rh.near')) : ''}</span><div class="pf-bar ${pct > 1 ? 'over' : ''}"><i style="width:${Math.min(100, pct * 100)}%"></i></div></div>
+      <div class="pf-kpi"><small>${esc(t('rh.progress'))}</small><b>${doneN} / ${list.length}</b><span class="muted">${esc(t('rh.items_done'))}</span><div class="pf-bar"><i style="width:${list.length ? doneN / list.length * 100 : 0}%"></i></div></div>`
+    box.querySelector('[data-rhlist]').innerHTML = list.map(r => `<tr data-rid="${esc(r.id)}">
+      <td><b>${esc(r.item)}</b>${r.area ? `<br><small class="dim">${esc(r.area)}</small>` : ''}${r.notes ? `<br><small class="muted">${esc(r.notes)}</small>` : ''}</td>
+      <td>${esc(r.vendor || '')}</td><td class="num">${r.estimate != null ? money(r.estimate) : ''}</td>
+      <td class="num"><input class="rh-in" data-act type="number" step="1" value="${r.actual ?? ''}" placeholder="0"></td>
+      <td><select class="rh-in" data-st>${RH_STATUS.map(x => `<option value="${x}" ${r.status === x ? 'selected' : ''}>${esc(t('rh.s_' + x))}</option>`).join('')}</select></td>
+      <td><button class="btn sm ghost" data-del title="${esc(t('org.delete'))}">✕</button></td></tr>`).join('') || `<tr><td colspan="6" class="muted">${esc(t('rh.empty'))}</td></tr>`
+    box.querySelectorAll('[data-rid]').forEach(tr => {
+      const r = list.find(x => x.id === tr.dataset.rid)
+      const save = async patch => { try { await S.saveRehabItem(v.id, { ...r, ...patch }); list = await S.rehabItems(v.id); v = S.inventory().find(x => x.id === v.id) || v; draw(box) } catch (err) { toast(err.message) } }
+      tr.querySelector('[data-act]').onchange = e => save({ actual: e.target.value })
+      tr.querySelector('[data-st]').onchange = e => save({ status: e.target.value })
+      tr.querySelector('[data-del]').onclick = async () => { await S.deleteRehabItem(v.id, r.id); list = await S.rehabItems(v.id); v = S.inventory().find(x => x.id === v.id) || v; draw(box) }
+    })
+  }
+  modal(`<h3>🔨 ${esc(t('rh.title'))} · ${esc(v.address)}</h3>
+    <form data-rhbudget style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f"><label>${esc(t('rh.budget'))}</label><input name="budget" type="number" step="100" value="${esc(v.rehabBudget || '')}"></div><button class="btn sm">${esc(t('s.save'))}</button><span class="muted" style="font-size:12px;flex:1;min-width:200px">${esc(t('rh.jarvis'))}</span></form>
+    <div class="pf-kpis" data-rhsum style="margin:4px 0"></div>
+    <div class="tbl-wrap" style="max-height:300px"><table class="seq-tbl"><thead><tr><th>${esc(t('rh.item'))}</th><th>${esc(t('rh.vendor'))}</th><th class="num">${esc(t('rh.estimate'))}</th><th class="num">${esc(t('rh.actual'))}</th><th>${esc(t('rh.status'))}</th><th></th></tr></thead><tbody data-rhlist></tbody></table></div>
+    <form class="form-grid" data-rhadd>
+      <div class="f"><label>${esc(t('rh.area'))}</label><input name="area" placeholder="${esc(t('rh.area_ph'))}"></div>
+      <div class="f"><label>${esc(t('rh.item'))}</label><input name="item" required placeholder="${esc(t('rh.item_ph'))}"></div>
+      <div class="f"><label>${esc(t('rh.vendor'))}</label><input name="vendor"></div>
+      <div class="f"><label>${esc(t('rh.estimate'))}</label><input name="estimate" type="number" step="1"></div>
+      <div class="f full"><label>${esc(t('d.notes'))}</label><input name="notes"></div>
+      <div class="full" style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn ghost" data-close>${esc(t('d.close'))}</button><button class="btn gold">${esc(t('rh.add'))}</button></div>
+    </form>`, (box, close) => {
+    draw(box)
+    box.querySelector('[data-rhbudget]').onsubmit = async e => { e.preventDefault(); const b = new FormData(e.target).get('budget'); v = { ...v, rehabBudget: b === '' ? null : +b }; await S.saveInventory(v); toast(t('toast.saved')); draw(box) }
+    box.querySelector('[data-rhadd]').onsubmit = async e => {
+      e.preventDefault(); const f = e.target
+      try { await S.saveRehabItem(v.id, Object.fromEntries(new FormData(f))); list = await S.rehabItems(v.id); v = S.inventory().find(x => x.id === v.id) || v; f.reset(); draw(box) } catch (err) { toast(err.message) }
+    }
+    box.addEventListener('close', done)
   }, { wide: true })
 }
