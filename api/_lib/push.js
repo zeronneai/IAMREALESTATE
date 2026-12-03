@@ -11,19 +11,19 @@ export async function vapid(db) {
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) return (keys = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY })
   if (!db?.ok) return null
   const r = await db.rest('app_secrets?key=eq.vapid&select=value')
-  if (!r.ok) return null
+  if (!r.ok) throw new Error('secrets_' + r.status)
   const row = (await r.json().catch(() => []))?.[0]
   if (row?.value?.publicKey) return (keys = row.value)
   const k = (await wp()).generateVAPIDKeys()
   const ins = await db.rest('app_secrets?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ key: 'vapid', value: k }) })
-  if (!ins.ok) return null
+  if (!ins.ok) throw new Error('secrets_insert_' + ins.status)
   const again = (await (await db.rest('app_secrets?key=eq.vapid&select=value')).json().catch(() => []))?.[0]
   return (keys = again?.value?.publicKey ? again.value : k)
 }
 async function init(db) {
   let k = null; try { k = await vapid(db) } catch { return false } if (!k) return false
   const webpush = await wp().catch(() => null); if (!webpush) return false
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:zeronne.ai@gmail.com', k.publicKey, k.privateKey)
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://iamrealestate.vercel.app', k.publicKey, k.privateKey)
   return true
 }
 export async function pushOne(db, sub, msg) {

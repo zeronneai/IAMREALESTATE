@@ -7,7 +7,7 @@ import { vapid, pushOne } from '../_lib/push.js'
 
 const KINDS = ['texts', 'leads', 'payments', 'jarvis']
 export default async function handler(req, res) {
-  if (req.method === 'GET') { const k = await vapid(sb()).catch(() => null); return res.status(200).json({ ready: !!k, key: k?.publicKey || null }) }
+  if (req.method === 'GET') { let why = null; const k = await vapid(sb()).catch(e => { why = String(e?.message || e).slice(0, 160); return null }); return res.status(200).json({ ready: !!k, key: k?.publicKey || null, ...(k ? {} : { why: why || 'no_keys' }) }) }
   const a = await authorize(req); if (!a.ok || !a.user?.id) return res.status(401).json({ error: 'unauthorized' })
   const db = sb(); if (!db.ok) return res.status(503).json({ error: 'db' })
   let b = req.body || {}; if (typeof b === 'string') { try { b = JSON.parse(b) } catch { b = {} } }
