@@ -38,7 +38,18 @@ export function mapProperty(p) {
   const delinqYear = get(t, 'taxDelinquentYear', 'delinquentYear', 'delinquentTaxYear')
   const tax = { amount: num(get(t, 'taxAmount', 'totalTaxAmount', 'annualTaxAmount')), year: +get(t, 'taxYear', 'year') || null, delinquentYear: delinqYear ? +delinqYear || null : null, delinquentAmount: num(get(t, 'delinquentAmount', 'taxDelinquentAmount')), delinquent: !!(delinqYear || get(t, 'taxDelinquent', 'delinquent') === true) }
   const ownerPhones = arr(get(p, 'owner.phoneNumbers', 'contact.phoneNumbers')).map(n => ({ number: get(n, 'number', 'phone'), type: get(n, 'type'), dnc: !!get(n, 'dnc') })).filter(n => n.number)
-  return { mortgages, liens, foreclosure, tax, phones: ownerPhones }
+  // Home facts from the assessor section (filled into the portal only where the county left them empty).
+  const facts = {
+    year_built: +get(p, 'building.yearBuilt', 'building.effectiveYearBuilt', 'assessment.yearBuilt') || null,
+    sqft: num(get(p, 'building.livingAreaSquareFeet', 'building.totalBuildingAreaSquareFeet', 'building.areaSquareFeet')),
+    beds: num(get(p, 'building.bedroomCount', 'building.bedrooms')),
+    baths: num(get(p, 'building.bathroomCount', 'building.calculatedBathroomCount', 'building.bathrooms')),
+    lot_sqft: num(get(p, 'lot.lotSizeSquareFeet', 'lot.sizeSquareFeet')),
+    last_deed_date: day(get(p, 'sale.lastSale.saleDate', 'sale.lastSaleDate', 'deedHistory.0.recordingDate', 'intel.lastSoldDate')),
+    last_sale_price: num(get(p, 'sale.lastSale.salePrice', 'sale.lastSalePrice', 'intel.lastSoldPrice')),
+    market_value: num(get(p, 'assessment.totalMarketValue', 'assessment.marketValue', 'valuation.estimatedValue')),
+  }
+  return { mortgages, liens, foreclosure, tax, phones: ownerPhones, facts }
 }
 
 // Look up a batch of homes (address, city, state, zip). Returns [{ id, ok, data, raw }].
@@ -113,7 +124,10 @@ export async function saveResearch(db, parcel, data, raw) {
   const note = `Property database (${stamp}): ${parts.join('; ')}.`
   const notes = [String(parcel.notes || '').replace(/\n?Property database \([^\n]*/g, '').trim(), note].filter(Boolean).join('\n')
   const tags = new Set(parcel.tags || []); if (t.delinquent) tags.add('tax_delinquent')
-  await db.rest(`parcels?id=eq.${pid}`, { method: 'PATCH', headers: H, body: JSON.stringify({ notes, tags: [...tags], research: raw ? JSON.parse(JSON.stringify(raw).slice(0, 200000)) : null, research_at: new Date().toISOString() }) })
+  const fill = {}
+  for (const [k, v] of Object.entries(data.facts || {})) if (v != null && v !== '' && (parcel[k] == null || parcel[k] === '' || +parcel[k] === 0)) fill[k] = v
+  if (fill.market_value) tags.add('value_est')
+  await db.rest(`parcels?id=eq.${pid}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...fill, notes, tags: [...tags], research: raw ? JSON.parse(JSON.stringify(raw).slice(0, 200000)) : null, research_at: new Date().toISOString() }) })
   return note
 }
 
@@ -133,7 +147,12 @@ export async function researchParcels(db, parcels, { trace = true } = {}) {
   let saved = 0, phones = 0, missing = 0
   for (const x of found) {
     const p = parcels.find(q => q.id === x.id)
-    if (!x.ok) { missing++; await db.rest(`parcels?id=eq.${x.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ research_at: new Date().toISOString() }) }); continue }
+    if (!x.ok) {
+      missing++
+      const stamp = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      const notes = [String(p?.notes || '').replace(/\n?Property database \([^\n]*/g, '').trim(), `Property database (${stamp}): no record found for this address in public records yet. Check the address or try Match EPCAD.`].filter(Boolean).join('\n')
+      await db.rest(`parcels?id=eq.${x.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ notes, research_at: new Date().toISOString() }) }); continue
+    }
     await saveResearch(db, p, x.data, x.raw); saved++
   }
   if (trace) {

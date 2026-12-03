@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   const ids = (Array.isArray(b.ids) ? b.ids : []).filter(x => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 100)
   if (!ids.length) return res.status(400).json({ error: 'no_ids' })
   const db = sb(); if (!db.ok) return res.status(503).json({ error: 'db' })
-  const parcels = await (await db.rest(`parcels?id=in.(${ids.join(',')})&select=id,org_id,address,city,state,zip,notes,tags,contacts(kind,value)`)).json().catch(() => [])
+  const parcels = await (await db.rest(`parcels?id=in.(${ids.join(',')})&select=id,org_id,address,city,state,zip,notes,tags,year_built,sqft,beds,baths,lot_sqft,last_deed_date,last_sale_price,market_value,contacts(kind,value)`)).json().catch(() => [])
   try { res.status(200).json({ ok: true, ...(await researchParcels(db, Array.isArray(parcels) ? parcels : [], { trace: b.trace !== false })) }) }
   catch (e) { console.error('research', e.message); res.status(502).json({ error: 'provider_error', detail: String(e.message).slice(0, 200) }) }
 }

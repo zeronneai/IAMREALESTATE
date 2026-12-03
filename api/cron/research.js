@@ -30,7 +30,7 @@ export default async function handler(req, res) {
   const ids = [...new Set((Array.isArray(fcs) ? fcs : []).map(f => f.parcel_id))]
   const todo = []
   for (let i = 0; i < ids.length && todo.length < cap; i += 100) {
-    const rows = await (await db.rest(`parcels?id=in.(${ids.slice(i, i + 100).join(',')})&or=(research_at.is.null,research_at.lt.${encodeURIComponent(stale)})&select=id,org_id,address,city,state,zip,notes,tags,contacts(kind,value)`)).json().catch(() => [])
+    const rows = await (await db.rest(`parcels?id=in.(${ids.slice(i, i + 100).join(',')})&or=(research_at.is.null,research_at.lt.${encodeURIComponent(stale)})&select=id,org_id,address,city,state,zip,notes,tags,year_built,sqft,beds,baths,lot_sqft,last_deed_date,last_sale_price,market_value,contacts(kind,value)`)).json().catch(() => [])
     if (Array.isArray(rows)) todo.push(...rows)
   }
   // Soonest auctions first.
