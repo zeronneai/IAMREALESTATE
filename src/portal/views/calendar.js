@@ -17,7 +17,7 @@ const fmtPhone = s => { const d = String(s || '').replace(/\D/g, '').slice(-10);
 export function calendarView(el) {
   if (S.MODE !== 'demo' && !el.dataset.calLoaded) {
     el.dataset.calLoaded = '1'; el.innerHTML = `<div class="card"><p class="muted">${esc(t('ppl.loading'))}</p></div>`
-    Promise.all([S.loadAppointments(), S.loadPeople().catch(() => {})]).then(() => { err = ''; paint(el) }).catch(e => { err = e.message; paint(el) })
+    Promise.all([S.loadAppointments(), S.loadPeople().catch(() => {})]).then(() => { err = ''; if (el.dataset.route === 'calendar') paint(el) }).catch(e => { err = e.message; if (el.dataset.route === 'calendar') paint(el) })
     return
   }
   paint(el)

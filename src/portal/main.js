@@ -170,6 +170,7 @@ function route() {
   const view = $('#view')
   if (lastRoute !== r) view.scrollTop = 0
   lastRoute = r
+  view.dataset.route = r // async views check this before painting, so a slow load never covers another page
   ROUTES[r].render(view, q)
   const pid = new URLSearchParams(location.hash.split('?')[1] || '').get('p')
   if (pid && S.parcel(pid) && !$('.drawer.show')) openDrawer(pid)

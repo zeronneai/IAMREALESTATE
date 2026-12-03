@@ -62,7 +62,7 @@ async function search(el, more = false) {
     res.total = rows[0]?.total ?? (more ? res.total : 0); res.capped = rows[0]?.capped ?? (more ? res.capped : false)
   } catch (e) { res.error = e.message }
   res.loading = false; res.searched = true
-  paint(el)
+  if (el.dataset.route === 'county') paint(el)
 }
 
 export function countyView(el) { paint(el) }

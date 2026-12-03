@@ -22,7 +22,7 @@ const ago = iso => { if (!iso) return ''; const d = Math.round((Date.now() - new
 export function contactsView(el) {
   if (S.MODE !== 'demo' && !el.dataset.loaded) {
     el.dataset.loaded = '1'; el.innerHTML = `<div class="card"><p class="muted">${esc(t('ppl.loading'))}</p></div>`
-    S.loadPeople().then(() => { err = ''; paint(el) }).catch(e => { err = e.message; paint(el) })
+    S.loadPeople().then(() => { err = ''; if (el.dataset.route === 'contacts') paint(el) }).catch(e => { err = e.message; if (el.dataset.route === 'contacts') paint(el) })
     return
   }
   paint(el)
