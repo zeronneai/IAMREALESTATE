@@ -302,7 +302,7 @@ export async function rehabItems(invId) {
   if (!sb || !isUuid(invId)) return (db.rehab ||= {})[invId] || []
   const { data, error } = await sb.from('rehab_items').select('*').eq('inventory_id', invId).order('created_at')
   if (error) throw new Error(/relation|schema cache/i.test(error.message) ? t('rh.e_sql') : t('team.e_error'))
-  return (data || []).map(r => ({ id: r.id, area: r.area || '', item: r.item, vendor: r.vendor || '', estimate: r.estimate == null ? null : +r.estimate, actual: r.actual == null ? null : +r.actual, status: r.status, notes: r.notes || '' }))
+  return (data || []).map(r => ({ id: r.id, area: r.area || '', item: r.item, vendor: r.vendor || '', estimate: r.estimate == null ? null : +r.estimate, actual: r.actual == null ? null : +r.actual, status: r.status, notes: r.notes || '', at: r.paid_at || r.created_at || null }))
 }
 async function rehabTotals(invId, list) {
   const v = db.inventory.find(x => x.id === invId); if (!v) return

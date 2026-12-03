@@ -8,6 +8,12 @@ import { inventoryView } from './inventory.js'
 import { mortgages } from './mortgages.js'
 
 let tab = 'board'
+// Paid date, with the time when it came in by Stripe (exact moment from the payment record).
+const when = pay => {
+  const es = getLang() === 'es'
+  if (/stripe/i.test(pay.method) && pay.at) return new Date(pay.at).toLocaleString(es ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Denver' })
+  return pay.paidOn ? date(pay.paidOn) : ''
+}
 const TABS = ['board', 'homes', 'month', 'money', 'mortgages']
 const COLS = ['due', 'late', 'paid', 'payment_plan', 'eviction', 'vacant']
 const SIT_COLS = ['payment_plan', 'eviction', 'vacant']
@@ -35,7 +41,21 @@ function colOf(it, acc) {
   return 'due'
 }
 
+// While Cartera is open, check for new payments every 45 s (Stripe pays land by themselves) and repaint if any.
+let poll = null
+function watchPayments(el) {
+  if (poll) return
+  const sig = () => S.payments().map(p => p.id + p.status + p.paid).join()
+  poll = setInterval(async () => {
+    if (el.dataset.route !== 'cartera') { clearInterval(poll); poll = null; return }
+    if (document.hidden || document.querySelector('.modal') || document.querySelector('.kb-card.dragging')) return
+    const before = sig(); await S.loadFinance().catch(() => {})
+    if (sig() !== before && el.dataset.route === 'cartera') carteraView(el)
+  }, 45000)
+}
+
 export function carteraView(el) {
+  watchPayments(el)
   el.innerHTML = `<div class="cart-tabs fade-in">${TABS.map(k => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${esc(t('cart.t_' + k))}</button>`).join('')}</div><div data-body></div>`
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; carteraView(el) })
   const body = el.querySelector('[data-body]')
@@ -59,6 +79,7 @@ function board(el) {
       <small>${esc(it.inv?.address || t('pf.company_bill'))}${it.ob.unit ? ' · ' + esc(t('pf.unit')) + ' ' + esc(it.ob.unit) : ''}</small>
       <div class="kb-row"><span>${esc(obTitle(it.ob))}</span><b>${money(it.amount)}</b></div>
       ${acc.owed > 0 ? `<div class="kb-row neg"><span>${esc(t('cart.balance'))}</span><b>${money(acc.owed)}</b></div>` : ''}
+      ${it.pay && it.pay.status !== 'partial' ? `<div class="kb-row ok"><span>${/stripe/i.test(it.pay.method) ? '💳 ' + esc(t('cart.paid_online')) : esc(it.pay.method || t('pf.st_paid'))}</span><span>${esc(when(it.pay))}</span></div>` : ''}
       <div class="kb-row dim"><span>${esc(t('cart.next'))}</span><span>${acc.next ? esc(date(acc.next.due)) : '–'}</span></div>
       <div class="kb-foot">${pill(it)}${it.ob.stripeAutopay ? '<span title="Autopay">🔁</span>' : ''}${it.ob.partyPhone ? '<span title="Text reminders">📱</span>' : ''}</div>
     </article>`

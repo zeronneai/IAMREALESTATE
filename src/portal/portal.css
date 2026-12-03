@@ -1193,7 +1193,7 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .kb-card { background: var(--card, #141414); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; cursor: grab; font-size: 13px; }
 .kb-card:hover { border-color: var(--gold, #d4a843); } .kb-card.dragging { opacity: .45; }
 .kb-card small { opacity: .7; }
-.kb-row { display: flex; justify-content: space-between; gap: 8px; } .kb-row.dim { opacity: .65; font-size: 12px; } .kb-row.neg b { color: var(--bad); }
+.kb-row { display: flex; justify-content: space-between; gap: 8px; } .kb-row.dim { opacity: .65; font-size: 12px; } .kb-row.neg b { color: var(--bad); } .kb-row.ok { color: var(--ok); font-size: 12px; font-weight: 600; }
 .kb-foot { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
 .kb-empty { opacity: .45; font-size: 12px; text-align: center; margin: 18px 0; }
 .main, .view { min-width: 0; } .kb { max-width: 100%; }

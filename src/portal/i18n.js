@@ -8,6 +8,7 @@ const D = {
   'cart.t_board': ['Payments board', 'Tablero de cobros'],
   'cart.t_homes': ['Homes', 'Casas'],
   'cart.t_month': ['This month', 'Mes'],
+  'cart.paid_online': ['Paid online', 'Pagado en línea'],
   'cart.t_money': ['To pay / To collect', 'Por pagar / Por cobrar'],
   'cart.t_mortgages': ['Mortgage statements', 'Estados de hipoteca'],
   'cart.c_due': ['To collect', 'Por cobrar'],
