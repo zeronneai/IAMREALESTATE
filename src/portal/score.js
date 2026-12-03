@@ -8,7 +8,13 @@ export const daysUntil = iso => iso ? Math.round((new Date(iso + 'T00:00:00') - 
 export function derive(p) {
   const value = p.marketValue || 0
   const fc = p.foreclosure
-  const mortgageBal = fc?.estBalance ?? (p.liens || []).filter(l => l.type === 'mortgage').reduce((s, l) => s + (l.amount || 0), 0)
+  // Loan balance: the notice's unpaid balance when there is one. Otherwise only the loans of the current owner
+  // (recorded on or after the last deed, a few days of slack) and never the old ones paid off at a sale or refinance.
+  // With no deed date, the most recent loan alone. Amounts are the original loan, so this is an upper estimate.
+  const morts = (p.liens || []).filter(l => l.type === 'mortgage' && l.amount).sort((a, b) => String(b.recorded || '').localeCompare(String(a.recorded || '')))
+  const deedT = p.lastDeedDate ? new Date(p.lastDeedDate).getTime() - 30 * DAY : null
+  const current = deedT ? morts.filter(l => l.recorded && new Date(l.recorded).getTime() >= deedT) : []
+  const mortgageBal = fc?.estBalance ?? (current.length ? current : morts.slice(0, 1)).reduce((s, l) => s + (l.amount || 0), 0)
   const otherLiens = (p.liens || []).filter(l => l.type !== 'mortgage').reduce((s, l) => s + (l.amount || 0), 0)
   const taxDue = (p.taxes || []).filter(x => x.delinquent).reduce((s, x) => s + (x.amount || 0), 0)
   const debt = mortgageBal + otherLiens + taxDue

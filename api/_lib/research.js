@@ -21,7 +21,8 @@ const arr = v => Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : []
 
 // Turn one property record into what the portal stores. Tolerant of field names.
 export function mapProperty(p) {
-  const morts = [...arr(get(p, 'openLien.mortgages')), ...arr(get(p, 'mortgageHistory'))]
+  // History loans are closed unless the record says open; only the open-lien list counts as still owed.
+  const morts = [...arr(get(p, 'openLien.mortgages')), ...arr(get(p, 'mortgageHistory')).map(m => ({ ...m, open: get(m, 'open', 'isOpen') === true }))]
   const seen = new Set()
   const mortgages = morts.map(m => ({ holder: get(m, 'lenderName', 'lender.name', 'lender', 'beneficiaryName'), amount: num(get(m, 'loanAmount', 'amount', 'originalLoanAmount')), recorded: day(get(m, 'recordingDate', 'documentDate', 'loanDate', 'saleDate')), doc: get(m, 'documentNumber', 'instrumentNumber'), open: get(m, 'open', 'isOpen') !== false }))
     .filter(m => (m.holder || m.amount) && !seen.has(`${m.holder}|${m.amount}|${m.recorded}`) && seen.add(`${m.holder}|${m.amount}|${m.recorded}`))
