@@ -34,7 +34,7 @@ export function inventoryView(el) {
   <div class="pub-banner fade-in"><span class="pub-dot"></span><div><b>${esc(t('pub.live_count'))}: ${all.filter(v => v.published && v.status !== 'sold').length}</b><small>${esc(t('pub.banner'))}</small></div><a class="btn sm" href="/#homes" target="_blank" rel="noopener">${esc(t('pub.see_site'))}</a></div>
   <div class="toolbar">
     <div class="chips"><button class="chip ${!filter ? 'on' : ''}" data-s="">${esc(t('f.all'))} · ${all.filter(v => v.status !== 'sold').length}</button>${STAT.map(s => `<button class="chip ${filter === s ? 'on' : ''}" data-s="${s}">${esc(t('is.' + s))} · ${all.filter(v => v.status === s).length}</button>`).join('')}</div>
-    <span class="sp"></span><button class="btn gold" data-add>${icon('plus')}${esc(t('inv.add'))}</button>
+    <span class="sp"></span><button class="btn ghost" data-jfillall title="${esc(t('jf.tip'))}">✨ ${esc(t('jf.all'))}</button><button class="btn gold" data-add>${icon('plus')}${esc(t('inv.add'))}</button>
   </div>
   <div class="inv-grid">${items.map(v => {
     const m = invMath(v); const over = (v.rehabActual || 0) > (v.rehabBudget || 0)
@@ -58,6 +58,20 @@ export function inventoryView(el) {
   }).join('')}</div>`
 
   el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { filter = b.dataset.s; inventoryView(el) })
+  // Fill every home at once: only empty fields, nothing the team typed is changed.
+  el.querySelector('[data-jfillall]').onclick = async b => {
+    const btn = b.currentTarget; btn.disabled = true
+    let homes = 0, fields = 0
+    for (const v of S.inventory()) {
+      if (!v.id) continue
+      const got = jarvisFill(v), patch = {}
+      for (const [k, val] of Object.entries(got)) { if (val == null || val === '') continue; const cur = v[k]; if (cur && cur !== 0 && cur !== '0') continue; patch[k] = val }
+      if (!Object.keys(patch).length) continue
+      try { await S.saveInventory({ ...v, ...patch }); homes++; fields += Object.keys(patch).length } catch { /* next home */ }
+    }
+    btn.disabled = false
+    toast(homes ? t('jf.all_done').replace('{h}', homes).replace('{n}', fields) : t('jf.none'))
+  }
   el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] })
   el.querySelectorAll('[data-move]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = async () => { const v = S.inventory().find(x => x.id === sel.dataset.move); try { await S.saveInventory({ ...v, status: sel.value }); toast(t('toast.saved')) } catch (err) { toast(err.message) } inventoryView(el) } })
   el.querySelectorAll('[data-rehab]').forEach(b => b.onclick = e => { e.stopPropagation(); rehabModal(S.inventory().find(x => x.id === b.dataset.rehab), () => inventoryView(el)) })

@@ -15,6 +15,14 @@ const CLS = { paid: 'ok', partial: 'gold', waived: '', late: 'bad', due: 'gold',
 export const pill = it => `<span class="pill ${CLS[it.status] || ''}">${esc(t((it.ob.dir === 'in' && it.status === 'paid') ? 'pf.st_received' : 'pf.st_' + it.status))}</span>`
 // Custom title if they wrote one, otherwise the type plus the unit ("Rent #14").
 export const obTitle = o => o.label || `${t('pf.k_' + o.kind)}${o.unit ? ' ' + o.unit : ''}`
+// Pay link of a bill: its own link, or the first saved rule whose word appears in the bill
+// (Settings "payLinks": [{ word: 'water', url }] so every water bill gets the water company link).
+const linkFor = ob => {
+  if (/^https?:\/\//i.test(ob.payUrl || '')) return ob.payUrl
+  const hay = `${ob.label || ''} ${ob.party || ''} ${ob.notes || ''} ${obTitle(ob)} ${ob.kind || ''}`.toLowerCase()
+  const r = (S.settings().payLinks || []).find(x => x.word && x.url && hay.includes(String(x.word).toLowerCase()))
+  return r ? r.url : ''
+}
 const what = it => `${obTitle(it.ob)}${it.ob.lien > 1 ? ' (' + t('pf.lien2') + ')' : ''}${it.ob.party ? ' · ' + it.ob.party : ''}${it.ob.situation && it.ob.situation !== 'normal' ? ' · ' + t('pf.s_' + it.ob.situation) : ''}`
 const sum = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0)
 
@@ -189,12 +197,12 @@ export function financeView(el) {
       <div class="fin-date"><b>${esc(new Date(i.due + 'T12:00:00').toLocaleDateString(getLang() === 'es' ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric' }))}</b>${pill(i)}</div>
       <div class="fin-what"><b>${esc(what(i))}${i.ob.stripeAutopay ? ' 🔁' : ''}</b><small>${i.ob.stripeLastError ? `<span class="neg">${esc(t('pay.auto_fail'))}: ${esc(i.ob.stripeLastError.replace(/^\d{4}-\d\d-\d\d:\s*/, ''))}</span> · ` : ''}${esc(i.inv?.address || t('pf.company_bill'))}${i.ob.account ? ' · ' + esc(i.ob.account) : ''}${i.pay?.reference ? ' · #' + esc(i.pay.reference) : ''}${i.pay?.paidOn ? ' · ' + esc(t('pf.paid_on')) + ' ' + esc(date(i.pay.paidOn)) : ''}</small></div>
       <b class="fin-amt">${money(i.pay?.paid || i.amount)}</b>
-      ${finTab === 'out' ? (/^https?:\/\//i.test(i.ob.payUrl || '') ? `${i.pay ? '' : `<a class="btn sm gold" href="${esc(i.ob.payUrl)}" target="_blank" rel="noopener noreferrer" data-paylink>${esc(t('fin.pay'))} ↗</a>`}<button class="btn sm ghost" data-setlink title="${esc(t('fin.link_edit'))}">🔗</button>` : `<button class="btn sm ghost" data-setlink>🔗 ${esc(t('fin.link_add'))}</button>`) : ''}
+      ${finTab === 'out' ? (linkFor(i.ob) ? `${i.pay ? '' : `<a class="btn sm gold" href="${esc(linkFor(i.ob))}" target="_blank" rel="noopener noreferrer" data-paylink>${esc(t('fin.pay'))} ↗</a>`}<button class="btn sm ghost" data-setlink title="${esc(t('fin.link_edit'))}">🔗</button>` : `<button class="btn sm ghost" data-setlink title="${esc(t('fin.link_add'))}">🔗</button>`) : ''}
       ${finTab === 'in' && i.pay && S.isWebPayment(i.ob) ? `<button class="btn sm gold" data-apply>${esc(t('pay.apply'))}</button>` : ''}${i.pay ? `<button class="btn sm ghost" data-k2>${esc(t('seq.edit'))}</button>` : `<button class="btn sm gold" data-k2>${esc(finTab === 'in' ? t('pf.mark_received') : t('pf.mark_paid'))}</button>`}
     </div>`
   el.innerHTML = `
   <div class="pf-month fade-in"><div class="seg-mini"><button data-tab="out" class="${finTab === 'out' ? 'on' : ''}">${esc(t('fin.to_pay'))}</button><button data-tab="in" class="${finTab === 'in' ? 'on' : ''}">${esc(t('fin.to_collect'))}</button></div>
-    <span class="sp"></span>${finTab === 'in' ? `<button class="btn sm ghost" data-rr>${icon('upload')}${esc(t('rr.import'))}</button><button class="btn sm ghost" data-qc>💳 ${esc(t('pay.qc'))}</button>` : ''}<button class="btn sm gold" data-bill>${icon('plus')}${esc(finTab === 'in' ? t('pf.add_item') : t('fin.add_bill'))}</button></div>
+    <span class="sp"></span>${finTab === 'in' ? `<button class="btn sm ghost" data-rr>${icon('upload')}${esc(t('rr.import'))}</button><button class="btn sm ghost" data-qc>💳 ${esc(t('pay.qc'))}</button>` : ''}${finTab === 'out' ? `<button class="btn sm ghost" data-paylinks>🔗 ${esc(t('pl2.btn'))}</button>` : ''}<button class="btn sm gold" data-bill>${icon('plus')}${esc(finTab === 'in' ? t('pf.add_item') : t('fin.add_bill'))}</button></div>
   <div class="pf-kpis fade-in">
     <div class="pf-kpi"><small>${esc(t('fin.g_late'))}</small><b class="${groups[0][1].length ? 'neg' : ''}">${money(sum(groups[0][1], i => i.amount))}</b><span class="muted">${groups[0][1].length} ${esc(t('fin.items'))}</span></div>
     <div class="pf-kpi"><small>${esc(t('fin.g_week'))}</small><b>${money(sum(groups[1][1], i => i.amount))}</b><span class="muted">${groups[1][1].length} ${esc(t('fin.items'))}</span></div>
@@ -211,6 +219,24 @@ export function financeView(el) {
   el.querySelector('[data-rr]')?.addEventListener('click', () => rentRediModal(() => financeView(el)))
   el.querySelector('[data-qc]')?.addEventListener('click', () => quickChargeModal(() => financeView(el)))
   el.querySelector('[data-bill]').onclick = () => oblModal(null, finTab === 'in' ? S.inventory()[0]?.id || null : null, () => financeView(el), finTab === 'in' ? { kind: 'rent', freq: 'monthly' } : null)
+  // Pay links by word: "Water" → water company page, and every bill that says water gets the Pay button.
+  el.querySelector('[data-paylinks]')?.addEventListener('click', () => {
+    const rules = S.settings().payLinks || []
+    const row = r => `<div class="jt-row pl2-row"><input name="w" value="${esc(r.word || '')}" placeholder="${esc(t('pl2.word'))}"><input name="u" type="text" inputmode="url" value="${esc(r.url || '')}" placeholder="https://"><button type="button" class="btn sm ghost" data-del>✕</button></div>`
+    modal(`<h3>🔗 ${esc(t('pl2.title'))}</h3><p class="muted" style="margin:0">${esc(t('pl2.lead'))}</p>
+      <form data-plx style="display:grid;gap:8px;margin-top:10px"><div data-rows style="display:grid;gap:8px">${(rules.length ? rules : [{ word: 'Water' }, { word: 'Gas' }, { word: 'Electric' }]).map(row).join('')}</div>
+      <button type="button" class="btn sm ghost" data-addr style="justify-self:start">+ ${esc(t('pl2.add'))}</button>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('s.save'))}</button></div></form>`, (box, close) => {
+      const f = box.querySelector('[data-plx]')
+      f.addEventListener('click', e => { if (e.target.closest('[data-del]')) e.target.closest('.pl2-row').remove() })
+      f.querySelector('[data-addr]').onclick = () => f.querySelector('[data-rows]').insertAdjacentHTML('beforeend', row({}))
+      f.onsubmit = async e => {
+        e.preventDefault()
+        const payLinks = [...f.querySelectorAll('.pl2-row')].map(r => { let u = r.querySelector('[name=u]').value.trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; return { word: r.querySelector('[name=w]').value.trim().slice(0, 40), url: u } }).filter(x => x.word && x.url)
+        try { await S.saveSettings({ payLinks }); close(); toast(t('fin.link_saved')); financeView(el) } catch (err) { toast(err.message) }
+      }
+    })
+  })
   // Where each bill is paid (water, gas, mortgage site...): saved once on the bill, a Pay button opens it.
   el.querySelectorAll('[data-setlink]').forEach(b => b.onclick = e => {
     e.stopPropagation()
