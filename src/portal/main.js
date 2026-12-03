@@ -22,6 +22,7 @@ import { voiceView } from './views/voice.js'
 import { portfolioView, financeView } from './views/portfolio.js'
 import { inventoryView } from './views/inventory.js'
 import { mortgages } from './views/mortgages.js'
+import { carteraView } from './views/cartera.js'
 import { importer } from './views/importer.js'
 import { settingsView } from './views/settings.js'
 import { listenCounty, autoTraceForeclosures } from './countyfc.js'
@@ -41,10 +42,11 @@ const ROUTES = {
   sequences: { icon: 'route', render: el => sequencesView(el), count: () => S.enrollments().filter(e => e.status === 'active').length || '' },
   voice: { icon: 'phone', render: el => voiceView(el), still: true, count: () => S.voiceCalls().filter(c => !c.reviewed).length || '' },
   lists: { icon: 'lists', render: el => lists(el), count: () => S.lists().length },
-  inventory: { icon: 'inventory', render: el => inventoryView(el), count: () => S.inventory().filter(v => v.status !== 'sold').length },
-  portfolio: { icon: 'inventory', render: el => portfolioView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
-  finance: { icon: 'mortgages', render: el => financeView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.ob.dir === 'out' && (i.status === 'late' || i.status === 'due')).length || '' },
-  mortgages: { icon: 'mortgages', render: el => mortgages(el) },
+  cartera: { icon: 'inventory', render: el => carteraView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
+  inventory: { icon: 'inventory', hide: true, render: el => inventoryView(el), count: () => S.inventory().filter(v => v.status !== 'sold').length },
+  portfolio: { icon: 'inventory', hide: true, render: el => portfolioView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
+  finance: { icon: 'mortgages', hide: true, render: el => financeView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.ob.dir === 'out' && (i.status === 'late' || i.status === 'due')).length || '' },
+  mortgages: { icon: 'mortgages', hide: true, render: el => mortgages(el) },
   route: { icon: 'route', render: el => routeView(el), still: true },
   import: { icon: 'import', render: (el, q) => importer(el, q), still: true },
   settings: { icon: 'settings', render: el => settingsView(el), still: true },
@@ -52,14 +54,14 @@ const ROUTES = {
 const app = document.getElementById('app')
 
 // The finance role (pays bills, records rent) only sees money screens.
-const FINANCE_ONLY = ['portfolio', 'finance', 'inventory', 'mortgages', 'settings']
+const FINANCE_ONLY = ['cartera', 'portfolio', 'finance', 'inventory', 'mortgages', 'settings']
 const allowed = k => S.role() !== 'finance' || FINANCE_ONLY.includes(k)
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '')
   const [path, qs] = h.split('?')
   const q = Object.fromEntries(new URLSearchParams(qs || ''))
   const ok = ROUTES[path] && allowed(path)
-  return { route: ok ? path : (S.role() === 'finance' ? 'finance' : 'dashboard'), q }
+  return { route: ok ? path : (S.role() === 'finance' ? 'cartera' : 'dashboard'), q }
 }
 
 const initials = e => String(e || '?').split(/[@.\s]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('') || '?'
@@ -88,7 +90,7 @@ function shell() {
   <div class="shell">
     <aside class="side" id="side">
       ${brandMark()}
-      <nav class="nav" aria-label="Portal">${Object.entries(ROUTES).filter(([k]) => allowed(k)).map(([k, r]) => `<a href="#/${k}" data-r="${k}">${icon(r.icon)}<span>${esc(t('nav.' + k))}</span>${r.count ? `<span class="count">${r.count()}</span>` : ''}</a>`).join('')}</nav>
+      <nav class="nav" aria-label="Portal">${Object.entries(ROUTES).filter(([k, r]) => allowed(k) && !r.hide).map(([k, r]) => `<a href="#/${k}" data-r="${k}">${icon(r.icon)}<span>${esc(t('nav.' + k))}</span>${r.count ? `<span class="count">${r.count()}</span>` : ''}</a>`).join('')}</nav>
       <div class="side-foot">
         <a class="btn sm ghost app-btn" href="/" target="_blank" rel="noopener">🌐 ${esc(t('web.btn'))}</a>
         ${standalone() ? '' : `<button class="btn sm ghost app-btn" data-install>${icon('download')}${esc(t('app.btn'))}</button>`}

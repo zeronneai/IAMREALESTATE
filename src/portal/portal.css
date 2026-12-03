@@ -1180,3 +1180,21 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .paylink .muted { font-size: 12.5px; }
 .taxbar[hidden] { display: none !important; }
 .inv-move { appearance: none; -webkit-appearance: none; cursor: pointer; border: 1px solid currentColor; padding-right: 22px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 11px) 50%, calc(100% - 7px) 50%; background-size: 4px 4px; background-repeat: no-repeat; font: inherit; font-size: 11px; font-weight: 700; }
+/* Cartera: tabs + payments board */
+.cart-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.cart-tabs button { border: 1px solid var(--line); background: var(--card, #141414); color: inherit; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cart-tabs button.on { background: var(--gold, #d4a843); color: #0b0b0b; border-color: var(--gold, #d4a843); }
+.kb { display: grid; grid-template-columns: repeat(6, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.kb-col { background: color-mix(in srgb, var(--card, #141414) 70%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 10px; min-height: 260px; display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, background .15s; }
+.kb-col.over { border-color: var(--gold, #d4a843); background: color-mix(in srgb, var(--gold, #d4a843) 10%, transparent); }
+.kb-col header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.kb-col[data-col=late] header b { color: var(--bad); } .kb-col[data-col=paid] header b { color: var(--ok); }
+.kb-list { display: flex; flex-direction: column; gap: 8px; }
+.kb-card { background: var(--card, #141414); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; cursor: grab; font-size: 13px; }
+.kb-card:hover { border-color: var(--gold, #d4a843); } .kb-card.dragging { opacity: .45; }
+.kb-card small { opacity: .7; }
+.kb-row { display: flex; justify-content: space-between; gap: 8px; } .kb-row.dim { opacity: .65; font-size: 12px; } .kb-row.neg b { color: var(--bad); }
+.kb-foot { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.kb-empty { opacity: .45; font-size: 12px; text-align: center; margin: 18px 0; }
+.main, .view { min-width: 0; } .kb { max-width: 100%; }
+.view { grid-template-columns: minmax(0, 1fr); } .view > *, [data-body] { min-width: 0; }
