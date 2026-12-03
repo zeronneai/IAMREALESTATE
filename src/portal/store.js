@@ -500,6 +500,17 @@ export async function saveSettings(patch) {
 }
 
 // Reload some homes from the database (after the server researched them).
+// The team fills the foreclosure notice by hand (from the county notice) when the records do not have it yet.
+export async function saveForeclosureNotice(pid, patch) {
+  const p = db.parcels.find(x => x.id === pid); if (!p?.foreclosure) return
+  Object.assign(p.foreclosure, patch)
+  if (sb && isUuid(p.foreclosure.id)) {
+    const { error } = await sb.from('foreclosures').update({ mortgagee: patch.mortgagee || null, servicer: patch.servicer || null, trustees: patch.trustees || [], attorney_firm: patch.attorney || null, original_loan_amount: patch.originalLoan || null, est_loan_balance: patch.estBalance || null, deed_of_trust_date: patch.dotDate || null, filing_date: patch.filingDate || null, instrument_number: patch.instrument || null }).eq('id', p.foreclosure.id)
+    if (error) throw error
+  }
+  Object.assign(p, enrich(p)); persist(); emit()
+}
+
 export async function refreshParcels(ids) {
   if (!sb || !ids?.length) return
   const sel = '*, owners(*), contacts(*), foreclosures(*), liens(*), tax_bills(*), activities(*), tasks(*)'
@@ -545,7 +556,7 @@ function fromRow(r) {
     vacant: r.vacant, photos: r.photos || [], tags: r.tags || [], homestead: (r.tags || []).includes('homestead'), over65: (r.tags || []).includes('over65'), valueEstimated: (r.tags || []).includes('value_est'), status: r.status, notes: r.notes || '', source: r.source, demo: r.demo,
     owners: (r.owners || []).map(o => ({ id: o.id, name: o.name, mailing: o.mailing_address, mailingCity: o.mailing_city, mailingState: o.mailing_state, mailingZip: o.mailing_zip, absentee: o.is_absentee, deceased: o.deceased })),
     contacts: (r.contacts || []).map(c => ({ kind: c.kind, value: c.value, phoneType: c.phone_type, dnc: c.dnc, litigator: c.litigator, confidence: c.confidence, provider: c.provider })),
-    foreclosure: f ? { id: f.id, saleDate: f.sale_date, saleWindow: f.sale_time_window, saleLocation: f.sale_location, filingDate: f.filing_date, trustees: f.trustees || [], mortgagee: f.mortgagee, servicer: f.servicer, originalLoan: +f.original_loan_amount || null, dotDate: f.deed_of_trust_date, estBalance: +f.est_loan_balance || null, instrument: f.instrument_number, attorney: f.attorney_firm, outcome: f.outcome } : null,
+    foreclosure: f ? { id: f.id, saleDate: f.sale_date, saleWindow: f.sale_time_window, saleLocation: f.sale_location, filingDate: f.filing_date, trustees: f.trustees || [], mortgagee: f.mortgagee, servicer: f.servicer, originalLoan: +f.original_loan_amount || null, dotDate: f.deed_of_trust_date, estBalance: +f.est_loan_balance || null, instrument: f.instrument_number, attorney: f.attorney_firm, outcome: f.outcome, sourceUrl: f.source_url || null } : null,
     liens: (r.liens || []).map(l => ({ type: l.lien_type, holder: l.holder, amount: +l.amount, recorded: l.recorded_date, source: l.instrument_number || null })),
     taxes: (r.tax_bills || []).map(x => ({ entity: x.entity, year: x.tax_year, amount: +x.amount_due, delinquent: x.delinquent })),
     activities: (r.activities || []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(a => ({ id: a.id, kind: a.kind, body: a.body, at: a.created_at })),

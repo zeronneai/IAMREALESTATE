@@ -41,6 +41,8 @@ export function closeDrawer() {
 function render(dr) {
   const p = S.parcel(current); if (!p) return closeDrawer()
   const d = p._d, f = p.foreclosure
+  // Latest recorded loan: the usual foreclosing lender when the notice details are not in the records yet.
+  const recLoan = (p.liens || []).filter(l => l.type === 'mortgage').sort((a, b) => String(b.recorded || '').localeCompare(String(a.recorded || '')))[0] || null
   const keepScroll = $('.dr-body', dr)?.scrollTop || 0
   const debtTotal = Math.max(1, d.value)
   const seg = (v, c) => `<i style="width:${Math.max(0, Math.min(100, (v / debtTotal) * 100))}%;background:${c}"></i>`
@@ -111,13 +113,14 @@ function render(dr) {
       <div class="legend"><span><i style="background:#c99a2e"></i>${esc(t('d.balance'))}</span><span><i style="background:#d4664b"></i>${esc(t('d.other_liens'))} ${money(d.otherLiens)}</span><span><i style="background:#e9b949"></i>${esc(t('d.taxes_due'))} ${money(d.taxDue)}</span><span><i style="background:#3a9a5b"></i>${esc(t('d.equity'))}</span></div>
     </div>
 
-    ${f ? `<div class="sec"><h4>${esc(t('d.foreclosure'))}</h4><div class="kv">
-      <div><span>${esc(t('d.mortgagee'))}</span><b>${esc(f.mortgagee || 'n/a')}</b></div>
+    ${f ? `<div class="sec"><h4 style="display:flex;align-items:center;gap:8px">${esc(t('d.foreclosure'))}<span class="sp" style="flex:1"></span>${f.sourceUrl && /^https:\/\//.test(f.sourceUrl) ? `<a class="btn sm ghost" href="${esc(f.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(t('fn.open'))}</a>` : ''}<button class="btn sm ghost" data-fcedit>${esc(t('fn.edit'))}</button></h4>
+      ${!f.mortgagee && recLoan ? `<p class="muted" style="margin:0 0 8px;font-size:12.5px">${esc(t('fn.from_rec'))}</p>` : ''}<div class="kv">
+      <div><span>${esc(t('d.mortgagee'))}</span><b>${esc(f.mortgagee || recLoan?.holder || 'n/a')}</b></div>
       <div><span>${esc(t('d.servicer'))}</span><b>${esc(f.servicer || 'n/a')}</b></div>
       <div><span>${esc(t('d.trustees'))}</span><b>${esc((f.trustees || []).join(', ') || 'n/a')}</b></div>
       <div><span>${esc(t('d.attorney'))}</span><b>${esc(f.attorney || 'n/a')}</b></div>
-      <div><span>${esc(t('d.orig'))}</span><b class="mono">${money(f.originalLoan)}</b></div>
-      <div><span>${esc(t('d.dot'))}</span><b>${esc(date(f.dotDate))}</b></div>
+      <div><span>${esc(t('d.orig'))}</span><b class="mono">${f.originalLoan ? money(f.originalLoan) : recLoan?.amount ? money(recLoan.amount) : 'n/a'}</b></div>
+      <div><span>${esc(t('d.dot'))}</span><b>${esc(f.dotDate ? date(f.dotDate) : recLoan?.recorded ? date(recLoan.recorded) : 'n/a')}</b></div>
       <div><span>${esc(t('d.filed'))}</span><b>${esc(date(f.filingDate))}</b></div>
       <div><span>Instrument</span><b class="mono">${esc(f.instrument || 'n/a')}</b></div>
     </div></div>` : ''}
@@ -163,6 +166,7 @@ function render(dr) {
   // Liens and taxes: the county sites ask for a person, so the portal opens them and the IAM bookmark does the reading.
   $('[data-taxchk]', dr).onclick = () => checkTaxes([p.id])
   $('[data-research]', dr).onclick = () => researchIds([p.id])
+  $('[data-fcedit]', dr)?.addEventListener('click', () => fcEdit(p))
   $('[data-liens]', dr).onclick = () => checkLiens([p.id])
   dr.querySelectorAll('[data-mine]').forEach(fg => fg.onclick = () => modal(`<div class="ph-big"><img src="${esc(p.photos[+fg.dataset.mine])}" alt=""></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn sm gold" data-close>OK</button></div>`, null, { wide: true }))
   dr.querySelectorAll('[data-ph]').forEach(fg => fg.onclick = () => photoBox(p, fg.dataset.ph))
@@ -194,6 +198,29 @@ function render(dr) {
   dr.querySelectorAll('[data-rl]').forEach(a => a.addEventListener('click', () => S.addActivity(p.id, 'research', a.dataset.rl)))
   const notes = $('[data-notes]', dr)
   notes.onchange = () => { S.updateParcel(p.id, { notes: notes.value }); toast(t('toast.saved')) }
+}
+
+function fcEdit(p) {
+  const f = p.foreclosure || {}
+  const fld = (k, lab, v, type = 'text') => `<div class="f"><label>${esc(lab)}</label><input name="${k}" type="${type}" value="${esc(v ?? '')}"></div>`
+  modal(`<h3>${esc(t('fn.title'))}</h3><p class="muted" style="margin:0">${esc(p.address)} · ${esc(t('fn.lead'))}</p>
+    <form class="form-grid" data-fn>
+      ${fld('mortgagee', t('d.mortgagee'), f.mortgagee)}${fld('servicer', t('d.servicer'), f.servicer)}
+      ${fld('trustees', t('d.trustees'), (f.trustees || []).join(', '))}${fld('attorney', t('d.attorney'), f.attorney)}
+      ${fld('originalLoan', t('d.orig'), f.originalLoan, 'number')}${fld('estBalance', t('d.balance'), f.estBalance, 'number')}
+      ${fld('dotDate', t('d.dot'), f.dotDate, 'date')}${fld('filingDate', t('d.filed'), f.filingDate, 'date')}
+      ${fld('instrument', 'Instrument', f.instrument)}
+      <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('s.save'))}</button></div>
+    </form>`, (box, close) => {
+    box.querySelector('[data-fn]').onsubmit = async e => {
+      e.preventDefault()
+      const x = Object.fromEntries(new FormData(e.target)), n = v => (v === '' ? null : +v)
+      try {
+        await S.saveForeclosureNotice(p.id, { mortgagee: x.mortgagee.trim(), servicer: x.servicer.trim(), trustees: x.trustees.split(',').map(s => s.trim()).filter(Boolean), attorney: x.attorney.trim(), originalLoan: n(x.originalLoan), estBalance: n(x.estBalance), dotDate: x.dotDate || null, filingDate: x.filingDate || null, instrument: x.instrument.trim() })
+        close(); toast(t('fn.saved'))
+      } catch { toast(t('team.e_error')) }
+    }
+  })
 }
 
 function boughtModal(p) {
