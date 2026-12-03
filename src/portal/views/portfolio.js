@@ -188,6 +188,7 @@ export function financeView(el) {
       <div class="fin-date"><b>${esc(new Date(i.due + 'T12:00:00').toLocaleDateString(getLang() === 'es' ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric' }))}</b>${pill(i)}</div>
       <div class="fin-what"><b>${esc(what(i))}${i.ob.stripeAutopay ? ' 🔁' : ''}</b><small>${i.ob.stripeLastError ? `<span class="neg">${esc(t('pay.auto_fail'))}: ${esc(i.ob.stripeLastError.replace(/^\d{4}-\d\d-\d\d:\s*/, ''))}</span> · ` : ''}${esc(i.inv?.address || t('pf.company_bill'))}${i.ob.account ? ' · ' + esc(i.ob.account) : ''}${i.pay?.reference ? ' · #' + esc(i.pay.reference) : ''}${i.pay?.paidOn ? ' · ' + esc(t('pf.paid_on')) + ' ' + esc(date(i.pay.paidOn)) : ''}</small></div>
       <b class="fin-amt">${money(i.pay?.paid || i.amount)}</b>
+      ${finTab === 'out' ? (/^https?:\/\//i.test(i.ob.payUrl || '') ? `${i.pay ? '' : `<a class="btn sm gold" href="${esc(i.ob.payUrl)}" target="_blank" rel="noopener noreferrer" data-paylink>${esc(t('fin.pay'))} ↗</a>`}<button class="btn sm ghost" data-setlink title="${esc(t('fin.link_edit'))}">🔗</button>` : `<button class="btn sm ghost" data-setlink>🔗 ${esc(t('fin.link_add'))}</button>`) : ''}
       ${finTab === 'in' && i.pay && S.isWebPayment(i.ob) ? `<button class="btn sm gold" data-apply>${esc(t('pay.apply'))}</button>` : ''}${i.pay ? `<button class="btn sm ghost" data-k2>${esc(t('seq.edit'))}</button>` : `<button class="btn sm gold" data-k2>${esc(finTab === 'in' ? t('pf.mark_received') : t('pf.mark_paid'))}</button>`}
     </div>`
   el.innerHTML = `
@@ -209,6 +210,23 @@ export function financeView(el) {
   el.querySelector('[data-rr]')?.addEventListener('click', () => rentRediModal(() => financeView(el)))
   el.querySelector('[data-qc]')?.addEventListener('click', () => quickChargeModal(() => financeView(el)))
   el.querySelector('[data-bill]').onclick = () => oblModal(null, finTab === 'in' ? S.inventory()[0]?.id || null : null, () => financeView(el), finTab === 'in' ? { kind: 'rent', freq: 'monthly' } : null)
+  // Where each bill is paid (water, gas, mortgage site...): saved once on the bill, a Pay button opens it.
+  el.querySelectorAll('[data-setlink]').forEach(b => b.onclick = e => {
+    e.stopPropagation()
+    const [oid] = b.closest('[data-k]').dataset.k.split('|'), ob = S.obligations().find(o => o.id === oid); if (!ob) return
+    modal(`<h3>${esc(t('fin.link_title'))}</h3><p class="muted" style="margin:0">${esc(what({ ob }))} · ${esc(t('fin.link_lead'))}</p>
+      <form class="form-grid" data-lf><div class="f full"><label>${esc(t('pf.pay_url'))}</label><input name="u" type="text" inputmode="url" autocomplete="off" value="${esc(ob.payUrl || '')}" placeholder="https://"></div>
+      <div class="full" style="display:flex;gap:8px;justify-content:flex-end">${ob.payUrl ? `<button type="button" class="btn ghost" data-rm>${esc(t('fin.link_rm'))}</button>` : ''}<button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('s.save'))}</button></div></form>`, (box, close) => {
+      const save = async u => { try { await S.saveObligation({ ...ob, payUrl: u }); close(); toast(t('fin.link_saved')); financeView(el) } catch { toast(t('team.e_error')) } }
+      box.querySelector('[data-rm]')?.addEventListener('click', () => save(''))
+      box.querySelector('[data-lf]').onsubmit = ev => {
+        ev.preventDefault(); let u = ev.target.u.value.trim()
+        if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u
+        save(u)
+      }
+    })
+  })
+  el.querySelectorAll('[data-paylink]').forEach(a => a.addEventListener('click', e => e.stopPropagation()))
   el.querySelectorAll('[data-k]').forEach(r => r.querySelector('[data-k2]').onclick = () => { const [oid, per] = r.dataset.k.split('|'); const it = S.periodItems(per).find(i => i.ob.id === oid); if (it) payModal(it, () => financeView(el)) })
 }
 
