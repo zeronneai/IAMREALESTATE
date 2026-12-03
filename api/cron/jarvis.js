@@ -4,6 +4,7 @@
 import { sb } from '../_lib/outreach.js'
 import { placeCall, TZ } from '../_lib/calls.js'
 import { applies, dueOn, monthOf } from '../_lib/pay.js'
+import { pushOrg } from '../_lib/push.js'
 export const config = { maxDuration: 60 }
 
 const WORKING = ['contacted', 'appointment', 'offer', 'under_contract']
@@ -52,6 +53,7 @@ export default async function handler(req, res) {
     const items = await urgentItems(db, o.id)
     if (!items.length) continue
     out.orgs++
+    await pushOrg(db, o.id, 'jarvis', { title: `Jarvis: ${items.length} ${items.length === 1 ? 'thing needs' : 'things need'} you today`, body: items.slice(0, 3).join(' '), url: '/portal/#/dashboard' }).catch(() => 0)
     const team = await (await db.rest(`team_members?org_id=eq.${o.id}&jarvis_call=is.true&phone=not.is.null&role=in.(admin,agent)&select=user_id,full_name,email,phone,call_lang`)).json().catch(() => [])
     for (const m of Array.isArray(team) ? team : []) {
       const r = await placeCall({ db, host, orgId: o.id, to: m.phone, source: 'jarvis', lang: m.call_lang === 'es' ? 'es' : 'en', data: { name: m.full_name || m.email, reason: 'Morning call: there are urgent items today.', brief: items.map(x => '- ' + x).join('\n') } })

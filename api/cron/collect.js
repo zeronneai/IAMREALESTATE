@@ -5,6 +5,7 @@
 import { sb, sendSms } from '../_lib/outreach.js'
 import { applies, dueOn, monthOf } from '../_lib/pay.js'
 import { TZ } from '../_lib/calls.js'
+import { pushOrg } from '../_lib/push.js'
 export const config = { maxDuration: 120 }
 
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10) }
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
     const s = await sendSms({ from: org.sms_number, to, body, statusCallback: `https://${host}/api/outreach/inbound?status=1` })
     await db.rest('messages', { method: 'POST', body: JSON.stringify({ org_id: ob.org_id, channel: 'sms', direction: 'out', peer: to, body, status: s.ok ? s.status : 'failed', provider_id: s.id || null, error: s.ok ? null : String(s.error || '').slice(0, 200) }) })
     if (s.ok) out.sent++; else out.failed++
+    if (step === 'late') await pushOrg(db, ob.org_id, 'payments', { title: `Late payment: ${ob.party || what}`, body: `${usd(owed)} was due ${nice(due)}. We texted them a reminder.`, url: '/portal/#/cartera' }).catch(() => 0)
   }
   res.status(200).json({ ok: true, today, period, ...out })
 }

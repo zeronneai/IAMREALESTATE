@@ -220,6 +220,8 @@ async function boot() {
   onLang(() => { shell(); route(); renderBatch() })
 }
 boot()
+// Service worker: installable app and push notifications (Settings > Notifications).
+import('./push.js').then(m => m.swReg()).catch(() => {})
 export { toast }
 
 function brandMark() {

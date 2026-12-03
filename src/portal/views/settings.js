@@ -6,6 +6,7 @@ import * as EP from '../epcad.js'
 import { colorFromLogo, normalizeLogo, applyBrand } from '../brand.js'
 import { DEFAULT_TEMPLATES, DEFAULT_SENDER } from '../mail.js'
 import { DEFAULT_PSF } from '../parse/epcad.js'
+import { pushState, pushOn, pushOff } from '../push.js'
 
 // Technical status, shown only to admins in advanced mode (?advanced).
 const INTS = [
@@ -55,6 +56,10 @@ export async function settingsView(el) {
     </form></div>` : ''}
   <div class="grid-2">
     <div style="display:grid;gap:24px;align-content:start">
+      <div class="card fade-in" id="pushcard"><h3>🔔 ${esc(t('pu.title'))}<span class="r pill" data-pustate>…</span></h3><p class="lead">${esc(t('pu.lead'))}</p>
+        <form data-puform style="display:grid;gap:8px">${['texts', 'leads', 'payments', 'jarvis'].map(k => `<label class="chk"><input type="checkbox" name="${k}" checked> ${esc(t('pu.k_' + k))}</label>`).join('')}
+          <p class="muted" data-punote style="font-size:12px;margin:0"></p>
+          <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sm ghost" data-puoff hidden>${esc(t('pu.off'))}</button><button class="btn sm gold" data-puon>${esc(t('pu.on'))}</button></div></form></div>
       ${admin ? `<div class="card fade-in" id="brandcard"><h3>${esc(t('brand.title'))}</h3><p class="lead">${esc(t('brand.lead'))}</p>
         <div class="brand-row">
           <div><div class="brand-prev" data-bprev></div>
@@ -171,6 +176,23 @@ export async function settingsView(el) {
     if (v.web_max < v.web_min) v.web_max = v.web_min
     try { await S.saveSettings({ payments: v }); toast(t('pay.o_saved')) } catch (err) { toast(err.message) }
   })
+  ;(async () => {
+    const card = el.querySelector('#pushcard'); if (!card) return
+    const pill = card.querySelector('[data-pustate]'), note = card.querySelector('[data-punote]'), off = card.querySelector('[data-puoff]')
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), inst = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone
+    const paint = st => {
+      pill.textContent = st.on ? t('pu.st_on') : t('pu.st_off'); pill.className = 'r pill ' + (st.on ? 'ok' : '')
+      off.hidden = !st.on
+      note.textContent = !st.supported ? (ios && !inst ? t('pu.ios_install') : t('pu.unsupported')) : !st.ready ? t('pu.not_ready') : st.perm === 'denied' ? t('pu.denied') : t('pu.note')
+    }
+    paint(await pushState())
+    card.querySelector('[data-puform]').onsubmit = async e => {
+      e.preventDefault(); const kinds = ['texts', 'leads', 'payments', 'jarvis'].filter(k => e.target[k].checked)
+      try { await pushOn(kinds, t('pu.test')); toast(t('pu.done')) } catch (err) { const m = t('pu.e_' + err.message); toast(m.startsWith('pu.e_') ? err.message : m) }
+      paint(await pushState())
+    }
+    off.onclick = async () => { await pushOff(); toast(t('pu.offed')); paint(await pushState()) }
+  })()
   el.querySelector('[data-acqform]')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.saveSettings({ acqAuto: new FormData(e.target).get('acq') }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   el.querySelector('[data-amform]')?.addEventListener('submit', async e => { e.preventDefault(); const fd = new FormData(e.target); try { await S.saveSettings({ mailAuto: { on: fd.get('on') === 'on', lang: fd.get('lang') === 'es' ? 'es' : 'en' } }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   fetch('/api/research').then(r => r.json()).then(j => { const a = el.querySelector('[data-amready]'); if (a) { a.textContent = j.mail ? t('pay.st_live') : t('pay.st_off'); a.className = 'r pill ' + (j.mail ? 'ok' : 'warn') } }).catch(() => {})

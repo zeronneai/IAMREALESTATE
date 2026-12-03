@@ -4,6 +4,7 @@
 import { e164, isEmail, sb, sendSms } from './_lib/outreach.js'
 import { siteOrg } from './_lib/pay.js'
 import { alertTeam } from './_lib/calls.js'
+import { pushOrg } from './_lib/push.js'
 
 const KIND = { cash_offer: 'seller', management: 'seller', rental: 'renter', investor: 'investor', contact: 'other', tour: 'buyer', buyer: 'buyer', home: 'buyer' }
 const LABEL = { cash_offer: 'Cash offer request', management: 'Property management request', rental: 'Rental application', investor: 'Investor sign up', contact: 'Contact form', tour: 'Home tour request', buyer: 'Buyer inquiry', home: 'Home inquiry' }
@@ -60,6 +61,8 @@ export default async function handler(req, res) {
       texted = s.ok
     }
   }
+
+  await pushOrg(db, org.id, 'leads', { title: `New lead: ${name}`, body: `${LABEL[type]}${details[0] ? ' · ' + details[0] : ''}`, url: '/portal/#/contacts' }).catch(() => 0)
 
   // 4. Jarvis lets the team know (call to the team members who turned on Jarvis calls, 8 am to 9 pm).
   try {

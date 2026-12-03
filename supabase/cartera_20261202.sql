@@ -52,3 +52,11 @@ alter table push_subs enable row level security;
 drop policy if exists own_subs on push_subs;
 create policy own_subs on push_subs for all using (user_id = auth.uid()) with check (user_id = auth.uid() and org_id = (select current_org()));
 notify pgrst, 'reload schema';
+-- Server-only secrets (push notification keys are created here by the server the first time). No policies: only the server reads it.
+create table if not exists app_secrets (
+  key text primary key,
+  value jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table app_secrets enable row level security;
+notify pgrst, 'reload schema';

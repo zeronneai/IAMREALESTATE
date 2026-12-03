@@ -1,6 +1,7 @@
 // Calls placed by the AI through Twilio (Jarvis calling the team, the agent calling a customer who gave permission).
 // The call is turn based: Twilio listens (speech to text), Claude answers, Cartesia speaks (Twilio's own voice as backup).
 import crypto from 'node:crypto'
+import { pushOrg } from './push.js'
 import { sb, e164 } from './outreach.js'
 import { systemPrompt, DEFAULT_AGENT, claude, SUMMARY_PROMPT } from './voice.js'
 
@@ -126,6 +127,7 @@ export async function finishCall({ db, host, call, p }) {
   }
   if (call.source === 'phone' && call.data?.answered) done.reviewed = true
   await db.rest(`voice_calls?id=eq.${call.id}`, { method: 'PATCH', body: JSON.stringify(done) })
+  if (call.source === 'phone' && talked) await pushOrg(db, call.org_id, 'leads', { title: `${data?.interest === 'hot' ? '🔥 ' : ''}Call from ${data?.name || call.phone || 'a caller'}`, body: done.summary || data?.summary || '', url: '/portal/#/voice' }).catch(() => 0)
   if (call.source === 'phone' && data && (data.interest === 'hot' || data.wants_human) && !data.do_not_contact) await alertCall({ db, host, call, data }).catch(e => console.error('jarvis alert', e.message))
 }
 

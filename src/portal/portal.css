@@ -1200,3 +1200,4 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .view { grid-template-columns: minmax(0, 1fr); } .view > *, [data-body] { min-width: 0; }
 .pf-bar.over i { background: var(--bad) !important; }
 .rh-in { width: 100%; min-width: 78px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13px; }
+.btn[hidden] { display: none !important; }
