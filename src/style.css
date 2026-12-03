@@ -543,3 +543,8 @@ footer .mark-img { height: 30px; }
 .lm-terms dt { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dark-muted); }
 .lm-terms dd { margin: 2px 0 0; font: 600 18px var(--display); }
 .lm-terms small { color: var(--dark-muted); }
+.lm-lead{margin-top:18px;padding:16px;border:1px solid rgba(212,168,67,.35);border-radius:14px;display:grid;gap:10px;position:relative}
+.lm-lead-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lm-lead input[name=name],.lm-lead input[name=phone]{padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit}
+.lm-lead .sms-ok{font-size:11px;opacity:.8}
+@media(max-width:560px){.lm-lead-row{grid-template-columns:1fr}}

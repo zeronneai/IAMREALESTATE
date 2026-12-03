@@ -1,5 +1,6 @@
 // Sample listings for the proposal. Fictional streets and prices. Replace with IAM inventory / IDX feed.
 import { t, getLang, onLang } from './i18n.js'
+import { submitLead, toast } from './leads.js'
 
 export const LISTINGS = [
   { id: 'L1', type: 'sale', area: 'West Side', street: '0000 Calle Ocotillo (Demo)', price: 489000, beds: 4, baths: 3, sqft: 2680, year: 2019, img: ['ext1', 'int-living', 'int-kitchen', 'int-bed'], tour: true, house: { style: 'modernWhite', pool: true, pergola: true, garage: true, palms: true }, es: 'Moderna de una planta con alberca, patio cubierto y vista a la montaña.', en: 'Modern single-story with pool, covered patio and mountain views.' },
@@ -92,12 +93,26 @@ export function initListings({ onTour }) {
           ${l.tour ? `<button type="button" class="btn btn-gold" id="lmTour">${t('lm.tour')} <span aria-hidden="true">→</span></button>` : ''}
           <a class="btn btn-ghost-dark" href="tel:${l.type === 'rent' ? '+19154653384' : '+19152062916'}">${t('lm.sched')}</a>
         </div>
+        <form class="lm-lead" id="lmLead" autocomplete="on">
+          <b>${getLang() === 'es' ? '¿Te interesa esta casa? Te contactamos.' : 'Interested in this home? We will reach out.'}</b>
+          <input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
+          <div class="lm-lead-row"><input name="name" required placeholder="${getLang() === 'es' ? 'Nombre' : 'Name'}" autocomplete="name" /><input name="phone" required type="tel" placeholder="${getLang() === 'es' ? 'Teléfono' : 'Phone'}" autocomplete="tel" /></div>
+          <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span>${t('form.sms')}</span></label>
+          <button type="submit" class="btn btn-gold">${getLang() === 'es' ? 'Quiero información' : 'Send me info'}</button>
+        </form>
         ${l.real ? '' : `<p class="fineprint">${t('lm.note')}</p>`}
       </div>`
     body.querySelectorAll('[data-img]').forEach(b => b.addEventListener('click', () => {
       body.querySelector('#lmMain').src = imgSrc(l.img[+b.dataset.img])
       body.querySelectorAll('[data-img]').forEach(x => x.classList.toggle('on', x === b))
     }))
+    body.querySelector('#lmLead')?.addEventListener('submit', async e => {
+      e.preventDefault(); const f = e.currentTarget; const d = Object.fromEntries(new FormData(f).entries())
+      if (!d.name?.trim() || !d.phone?.trim()) return toast(t('form.err'))
+      const btn = f.querySelector('[type=submit]'); btn.disabled = true
+      const r = await submitLead(l.type === 'rent' ? 'rental' : 'home', { ...d, property: l.street, price: l.price || '' })
+      btn.disabled = false; toast(r.ok ? t('form.sent') : t('form.fail')); if (r.ok) f.reset()
+    })
     body.querySelector('#lmTour')?.addEventListener('click', () => { modal.close(); onTour && onTour(l) })
     if (!modal.open) modal.showModal()
   }

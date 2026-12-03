@@ -1,4 +1,4 @@
-// Lead capture: every form posts JSON to the Google Apps Script web app.
+// Lead capture: every form posts JSON to /api/lead (the portal).
 import { LEAD_ENDPOINT } from './config.js'
 import { t, getLang } from './i18n.js'
 
@@ -10,14 +10,10 @@ export async function submitLead(type, data) {
     submittedAt: new Date().toISOString(),
     ...data,
   }
-  if (!LEAD_ENDPOINT) {
-    console.info('[IAM demo lead]', payload)
-    return { ok: true, demo: true }
-  }
   try {
-    // text/plain avoids a CORS preflight; Apps Script reads e.postData.contents
-    await fetch(LEAD_ENDPOINT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
-    return { ok: true }
+    // Website leads go straight into the portal (Contacts + Conversations) and Jarvis alerts the team.
+    const r = await fetch(LEAD_ENDPOINT || '/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    return { ok: r.ok }
   } catch (err) {
     console.warn('Lead send failed', err)
     return { ok: false }
@@ -42,7 +38,7 @@ export function wireLeadForms() {
       const btn = form.querySelector('[type=submit]'); btn.disabled = true
       const res = await submitLead(form.dataset.lead, data)
       btn.disabled = false
-      toast(res.demo ? t('form.demo') : t('form.sent'))
+      toast(res.ok ? t('form.sent') : t('form.fail'))
       if (res.ok) form.reset()
     })
   })

@@ -259,6 +259,7 @@ export const dict = {
   'form.consent': ['I agree to be contacted by I AM Real Estate by phone, text or email.', 'Acepto que I AM Real Estate me contacte por teléfono, mensaje o correo.'],
   'form.sent': ['Thank you. Our team will contact you within one business day.', 'Gracias. Nuestro equipo te contactará en menos de un día hábil.'],
   'form.demo': ['Demo mode: lead captured locally. Connect the Google Sheet to receive it.', 'Modo demo: el lead se guardó localmente. Conecta la hoja de Google para recibirlo.'],
+  'form.fail': ['We could not send it. Please call us at (915) 206-2916.', 'No se pudo enviar. Llámanos al (915) 206-2916.'],
   'form.err': ['Please fill in your name and phone.', 'Llena tu nombre y teléfono.'],
   'foot.tag': ['Buy · Sell · Invest · Manage · Rent', 'Compra · Venta · Inversión · Administración · Renta'],
   'foot.hours': ['Mon to Fri · 9:00 am to 5:00 pm', 'Lun a Vie · 9:00 am a 5:00 pm'],

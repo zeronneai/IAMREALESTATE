@@ -48,7 +48,7 @@ export function initCashOffer() {
     last = { data, est: estimate(data) }
     renderSheet()
     const res = await submitLead('cash_offer', { ...data, estCashLow: Math.round(last.est.cashLo), estCashHigh: Math.round(last.est.cashHi), estListNetLow: Math.round(last.est.listLo), estListNetHigh: Math.round(last.est.listHi) })
-    if (res.demo) toast(t('form.demo'))
+    if (!res.ok) toast(t('form.fail'))
   })
 
   function renderSheet() {
