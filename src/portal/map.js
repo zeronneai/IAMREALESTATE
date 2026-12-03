@@ -1,4 +1,4 @@
-// Leaflet map (OpenStreetMap tiles, softened to a light gray with .light-tiles). Loaded on demand.
+// Leaflet map: satellite by default (Esri imagery + labels), with a switch to the light street map. Loaded on demand.
 import { scoreInk, esc, money, date } from './ui.js'
 
 let L = null
@@ -9,15 +9,26 @@ async function lib() {
   return L
 }
 
-export async function mountMap(el, parcels, { onOpen, zoom = 11, colorOf = null, extra = null } = {}) {
+export async function mountMap(el, parcels, { onOpen, zoom = 11, colorOf = null, extra = null, satellite = null } = {}) {
   const L = await lib()
   if (el._map) { el._map.remove(); el._map = null }
   const map = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: true, wheelPxPerZoomLevel: 90 }).setView([31.80, -106.40], zoom)
-  // Light basemap. Override with VITE_MAP_TILES_URL for a keyed provider.
-  L.tileLayer(import.meta.env.VITE_MAP_TILES_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  // Base layers: satellite (Esri imagery with road and place labels on top) or the light street map.
+  const street = L.tileLayer(import.meta.env.VITE_MAP_TILES_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, className: import.meta.env.VITE_MAP_TILES_URL ? '' : 'light-tiles',
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map)
+  })
+  const esri = n => `https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`
+  const sat = L.layerGroup([
+    L.tileLayer(esri('World_Imagery'), { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer(esri('Reference/World_Transportation'), { maxZoom: 19, maxNativeZoom: 18, opacity: .75 }),
+    L.tileLayer(esri('Reference/World_Boundaries_and_Places'), { maxZoom: 19, maxNativeZoom: 18 }),
+  ])
+  const useSat = satellite ?? (() => { try { return localStorage.getItem('iam_map_base') !== 'street' } catch { return true } })()
+  ;(useSat ? sat : street).addTo(map)
+  const names = { sat: document.documentElement.lang === 'es' ? 'Satélite' : 'Satellite', street: document.documentElement.lang === 'es' ? 'Mapa' : 'Map' }
+  L.control.layers({ [names.sat]: sat, [names.street]: street }, null, { position: 'topright' }).addTo(map)
+  map.on('baselayerchange', e => { try { localStorage.setItem('iam_map_base', e.layer === street ? 'street' : 'sat') } catch { /* private mode */ } })
   const pts = []
   for (const p of parcels) {
     if (p.lat == null || p.lng == null) continue

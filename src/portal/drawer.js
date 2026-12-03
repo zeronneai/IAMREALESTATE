@@ -174,7 +174,11 @@ function render(dr) {
   $('[data-msg]', dr)?.addEventListener('click', () => { closeDrawer(); startConversation(p.id) })
   $('[data-skip]', dr).onclick = () => skipTrace([p.id])
   $('[data-list]', dr).onclick = () => pickList([p.id])
-  dr.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const st = b.dataset.st; await S.updateParcel(p.id, { status: st }); await S.addActivity(p.id, 'status', `Status: ${t('st.' + st)}`) })
+  dr.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const st = b.dataset.st; await S.updateParcel(p.id, { status: st }); await S.addActivity(p.id, 'status', `Status: ${t('st.' + st)}`)
+    // Working deals move to Inventory > Acquisitions on their own (Settings decides from which step).
+    const ORDER = ['appointment', 'offer', 'under_contract'], trig = S.settings().acqAuto || 'under_contract'
+    if (trig !== 'off' && ORDER.indexOf(st) >= ORDER.indexOf(trig) && ORDER.includes(st) && !S.inventoryFor(p.id)) { try { await S.moveToInventory(p.id, { status: 'acquisition' }); toast(t('acq.moved')) } catch { /* stays a lead */ } }
+  })
   dr.querySelectorAll('[data-task]').forEach(c => c.onchange = () => S.toggleTask(p.id, c.dataset.task))
   $('[data-taskf]', dr).onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); S.addTask(p.id, fd.get('title'), fd.get('due')) }
   $('[data-actf]', dr).onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); S.addActivity(p.id, fd.get('kind'), fd.get('body')) }

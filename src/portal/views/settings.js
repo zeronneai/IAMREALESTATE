@@ -80,6 +80,8 @@ export async function settingsView(el) {
           <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn gold">${esc(t('team.add'))}</button></div>
         </form></div>` : ''}
       ${admin ? `<div class="card fade-in"><h3>🔎 ${esc(t('rs.set_title'))}<span class="r pill" data-rsready>…</span></h3><p class="lead">${esc(t('rs.set_lead'))}</p></div>` : ''}
+      ${admin ? `<div class="card fade-in"><h3>🏠 ${esc(t('acq.title'))}</h3><p class="lead">${esc(t('acq.lead'))}</p>
+        <form data-acqform style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="flex:1;min-width:220px"><label>${esc(t('acq.when'))}</label><select name="acq">${['under_contract', 'offer', 'appointment', 'off'].map(k => `<option value="${k}" ${(S.settings().acqAuto || 'under_contract') === k ? 'selected' : ''}>${esc(t('acq.' + k))}</option>`).join('')}</select></div><button class="btn sm gold">${esc(t('pay.o_save'))}</button></form></div>` : ''}
       ${admin ? `<div class="card fade-in"><h3>✉️ ${esc(t('am.title'))}<span class="r pill" data-amready>…</span></h3><p class="lead">${esc(t('am.lead'))}</p>
         <form data-amform style="display:grid;gap:8px">${(() => { const c = S.settings().mailAuto || {}; return `
           <label class="chk"><input type="checkbox" name="on" ${c.on ? 'checked' : ''}> ${esc(t('am.on'))}</label>
@@ -169,6 +171,7 @@ export async function settingsView(el) {
     if (v.web_max < v.web_min) v.web_max = v.web_min
     try { await S.saveSettings({ payments: v }); toast(t('pay.o_saved')) } catch (err) { toast(err.message) }
   })
+  el.querySelector('[data-acqform]')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.saveSettings({ acqAuto: new FormData(e.target).get('acq') }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   el.querySelector('[data-amform]')?.addEventListener('submit', async e => { e.preventDefault(); const fd = new FormData(e.target); try { await S.saveSettings({ mailAuto: { on: fd.get('on') === 'on', lang: fd.get('lang') === 'es' ? 'es' : 'en' } }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   fetch('/api/research').then(r => r.json()).then(j => { const a = el.querySelector('[data-amready]'); if (a) { a.textContent = j.mail ? t('pay.st_live') : t('pay.st_off'); a.className = 'r pill ' + (j.mail ? 'ok' : 'warn') } }).catch(() => {})
   fetch('/api/research').then(r => r.json()).then(j => { const b = el.querySelector('[data-rsready]'); if (b) { b.textContent = j.ready ? t('pay.st_live') : t('pay.st_off'); b.className = 'r pill ' + (j.ready ? 'ok' : 'warn') } }).catch(() => {})

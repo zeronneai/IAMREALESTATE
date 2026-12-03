@@ -22,12 +22,12 @@ export function inventoryView(el) {
   // Sold homes are not theirs anymore: only under their own "Sold" filter, never in "All".
   const items = all.filter(v => filter ? v.status === filter : v.status !== 'sold')
   const active = all.filter(v => v.status !== 'sold')
-  const tot = active.reduce((a, v) => { const m = invMath(v); a.inv += m.invested; a.arv += v.arv || 0; a.profit += m.profit; a.rent += v.rent || 0; return a }, { inv: 0, arv: 0, profit: 0, rent: 0 })
+  const tot = active.reduce((a, v) => { const m = invMath(v); a.inv += m.invested; a.list += v.status !== 'rented' ? (v.listPrice || 0) : 0; a.profit += m.profit; a.rent += v.rent || 0; return a }, { inv: 0, list: 0, profit: 0, rent: 0 })
 
   el.innerHTML = `
   <div class="kpis fade-in" style="grid-template-columns:repeat(4,minmax(0,1fr))">
     <div class="kpi"><div class="l">${esc(t('inv.invested'))}</div><div class="v">${money(tot.inv, true)}</div><div class="s">${active.length} ${esc(t('lists.items'))}</div></div>
-    <div class="kpi"><div class="l">${esc(t('inv.arv'))}</div><div class="v">${money(tot.arv, true)}</div></div>
+    <div class="kpi"><div class="l">${esc(t('inv.listtot'))}</div><div class="v">${money(tot.list, true)}</div></div>
     <div class="kpi hero"><div class="l">${esc(t('inv.profit'))}</div><div class="v">${money(tot.profit, true)}</div><div class="s">${esc(t('inv.roi'))} ${tot.inv ? Math.round((tot.profit / tot.inv) * 100) : 0}%</div></div>
     <div class="kpi"><div class="l">${esc(t('inv.rent'))}</div><div class="v">${money(tot.rent)}</div><div class="s">${all.filter(v => v.status === 'rented').length} ${esc(t('is.rented').toLowerCase())}</div></div>
   </div>
@@ -46,11 +46,11 @@ export function inventoryView(el) {
       <button class="pub-toggle ${v.published ? 'on' : ''}" data-pub="${esc(v.id)}" ${v.status === 'sold' ? 'disabled' : ''} title="${esc(t(v.published ? 'pub.hint_on' : 'pub.hint_off'))}">
         <span class="pt-track"><span class="pt-knob"></span></span><span class="pt-label">${esc(t(v.published ? 'pub.public' : 'pub.internal'))}</span>
       </button>
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h4>${esc(v.address)}</h4><span class="pill ${statCls[v.status]}">${esc(t('is.' + v.status))}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h4>${esc(v.address)}</h4><select class="inv-move pill ${statCls[v.status]}" data-move="${esc(v.id)}" title="${esc(t('inv.move'))}">${STAT.map(s => `<option value="${s}" ${v.status === s ? 'selected' : ''}>${esc(t('is.' + s))}</option>`).join('')}</select></div>
       <div class="row"><span>${esc(t('inv.acquired'))}</span><b>${esc(date(v.acquiredOn))} · ${m.months} mo</b></div>
       <div class="row"><span>${esc(t('inv.purchase'))}</span><b>${money(v.purchasePrice)}</b></div>
       <div><div class="row"><span>${esc(t('inv.rehab'))}</span><b>${money(v.rehabActual)} / ${money(v.rehabBudget)}</b></div><div class="prog ${over ? 'over' : ''}" style="margin-top:6px"><i style="width:${Math.min(100, ((v.rehabActual || 0) / Math.max(1, v.rehabBudget || 1)) * 100)}%"></i></div></div>
-      <div class="row"><span>${esc(t('inv.arv'))}${v.soldPrice ? ' / sold' : ''}</span><b>${money(v.soldPrice || v.arv)}</b></div>
+      ${v.soldPrice || v.listPrice ? `<div class="row"><span>${esc(t(v.soldPrice ? 'inv.sold' : 'inv.list'))}</span><b>${money(v.soldPrice || v.listPrice)}</b></div>` : ''}
       ${v.status === 'rented' ? `<div class="row"><span>${esc(t('inv.tenant'))}</span><b>${esc(v.tenant || 'n/a')} · ${money(v.rent)}/mo</b></div>` : ''}
       ${v.mortgage ? `<div class="row"><span>${esc(t('m.lender'))}</span><b>${esc(v.mortgage.lender)} ··${esc(v.mortgage.last4 || '')}</b></div>` : ''}
       <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span><b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b></div>
@@ -59,7 +59,8 @@ export function inventoryView(el) {
 
   el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { filter = b.dataset.s; inventoryView(el) })
   el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] })
-  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub]')) editInventory(S.inventory().find(v => v.id === c.dataset.id)) })
+  el.querySelectorAll('[data-move]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = async () => { const v = S.inventory().find(x => x.id === sel.dataset.move); try { await S.saveInventory({ ...v, status: sel.value }); toast(t('toast.saved')) } catch (err) { toast(err.message) } inventoryView(el) } })
+  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move]')) editInventory(S.inventory().find(v => v.id === c.dataset.id)) })
   el.querySelectorAll('[data-pub]').forEach(b => b.onclick = async e => {
     e.stopPropagation()
     const v = S.inventory().find(x => x.id === b.dataset.pub)
@@ -77,7 +78,7 @@ function editInventory(v) {
     <div class="f"><label>${esc(t('inv.status'))}</label><select name="status">${STAT.map(s => `<option value="${s}" ${v.status === s ? 'selected' : ''}>${esc(t('is.' + s))}</option>`).join('')}</select></div>
     ${fld('acquiredOn', t('inv.acquired'), 'date')}${fld('purchasePrice', t('inv.purchase'), 'number', 'step="1000"')}
     ${fld('rehabBudget', 'Rehab budget', 'number', 'step="500"')}${fld('rehabActual', 'Rehab actual', 'number', 'step="500"')}
-    ${fld('arv', 'ARV', 'number', 'step="1000"')}${fld('listPrice', 'List price', 'number', 'step="1000"')}
+    ${fld('listPrice', 'List price', 'number', 'step="1000"')}
     ${fld('soldPrice', 'Sold price', 'number', 'step="1000"')}${fld('soldOn', 'Sold on', 'date')}
     ${fld('tenant', t('inv.tenant'), 'text')}${fld('rent', t('inv.rent'), 'number', 'step="25"')}
     ${fld('holdingMonth', 'Holding cost / month', 'number', 'step="25"')}
@@ -88,7 +89,7 @@ function editInventory(v) {
     box.querySelector('[data-f]').onsubmit = async e => {
       e.preventDefault()
       const fd = Object.fromEntries(new FormData(e.target))
-      for (const k of ['purchasePrice', 'rehabBudget', 'rehabActual', 'arv', 'listPrice', 'soldPrice', 'rent', 'holdingMonth']) fd[k] = fd[k] === '' ? null : +fd[k]
+      for (const k of ['purchasePrice', 'rehabBudget', 'rehabActual', 'arv', 'listPrice', 'soldPrice', 'rent', 'holdingMonth']) { if (!(k in fd)) continue; fd[k] = fd[k] === '' ? null : +fd[k] }
       await S.saveInventory({ ...v, ...fd }); toast(t('toast.saved')); close()
     }
   })
