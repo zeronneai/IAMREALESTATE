@@ -1,10 +1,10 @@
 -- County search, faster (Dec 3 2026). Broad searches over the whole county were timing out.
---  1. The owner type (person, company, trust, estate) is worked out once per home and stored, not on every search.
+--  1. The owner type (person, company, trust, estate) is kept in an index, not worked out on every search.
+--     (Light version: no table rewrite, only a small index, so the database is not overloaded.)
 --  2. The filters are read once per search instead of once per home, so the ZIP, date and value indexes are used.
 --  3. It counts up to 1,000 past the page you are on ("1,000+") instead of counting the whole county every time.
 --  4. Signed-in searches may run up to 20 seconds (Supabase default is 8).
--- Run once in Supabase > SQL Editor (it can take a minute the first time). Safe to run again.
-create extension if not exists pg_trgm;
+-- Run once in Supabase > SQL Editor. Safe to run again.
 create or replace function owners_text(o text[]) returns text language sql immutable as $$ select coalesce(array_to_string(o, ' '), '') $$;
 create or replace function owner_kind(o text[]) returns text language sql immutable as $$
   select case
@@ -13,12 +13,7 @@ create or replace function owner_kind(o text[]) returns text language sql immuta
     when owners_text(o) ~* '\m(LLC|L L C|INC|CORP|CORPORATION|LTD|LP|COMPANY|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|PARTNERS|VENTURES)\M' then 'company'
     when owners_text(o) ~* '\m(CITY OF|COUNTY|STATE OF|ISD|CHURCH|AUTHORITY)\M' then 'public'
     else 'person' end $$;
-alter table epcad_parcels add column if not exists owner_kind text generated always as (owner_kind(owners)) stored;
-create index if not exists epcad_parcels_zip_idx on epcad_parcels(zip);
-create index if not exists epcad_parcels_deed_idx on epcad_parcels(last_deed_date);
-create index if not exists epcad_parcels_value_idx on epcad_parcels(market_value);
-create index if not exists epcad_parcels_kind_idx on epcad_parcels(owner_kind);
-create index if not exists epcad_parcels_owner_trgm on epcad_parcels using gin (owners_text(owners) gin_trgm_ops);
+create index if not exists epcad_parcels_kind_idx on epcad_parcels(owner_kind(owners));
 
 drop function if exists county_search(jsonb, int, int);
 -- f: { zips: ["79936"], absentee, out_of_area, over65, homestead (true/false), years_owned, value_min, value_max,
@@ -67,7 +62,7 @@ begin
       and (v_sq is null or p.living_sqft >= v_sq)
       and (not v_homes or coalesce(p.living_sqft, 0) > 0)
       and (v_owner is null or owners_text(p.owners) ilike '%' || v_owner || '%')
-      and (v_kind is null or p.owner_kind = v_kind)
+      and (v_kind is null or owner_kind(p.owners) = v_kind)
     order by
       case when v_sort = 'value' then p.market_value end desc nulls last,
       case when v_sort = 'value_asc' then p.market_value end asc nulls last,
