@@ -59,7 +59,7 @@ async function search(el, more = false) {
       rows = data || []
     }
     res.rows = more ? [...res.rows, ...rows] : rows
-    res.total = rows[0]?.total ?? (more ? res.total : 0)
+    res.total = rows[0]?.total ?? (more ? res.total : 0); res.capped = rows[0]?.capped ?? (more ? res.capped : false)
   } catch (e) { res.error = e.message }
   res.loading = false; res.searched = true
   paint(el)
@@ -92,7 +92,7 @@ function paint(el) {
       : res.error ? `<div class="alert bad">${esc(res.error)}</div>`
       : !res.searched ? `<p class="muted">${esc(t('cs.hint'))}</p>`
       : !res.rows.length ? `<p class="muted">${esc(t('cs.none'))}</p>`
-      : `<div class="cs-bar"><b>${(+res.total).toLocaleString()} ${esc(t('cs.found'))}</b><span class="muted">${esc(t('cs.showing'))} ${res.rows.length}</span><span class="sp"></span>
+      : `<div class="cs-bar"><b>${(+res.total).toLocaleString()}${res.capped ? '+' : ''} ${esc(t('cs.found'))}</b><span class="muted">${esc(t('cs.showing'))} ${res.rows.length}</span><span class="sp"></span>
           <button class="btn sm ghost" data-pickall>${esc(t('cs.pick_all'))}</button>
           <button class="btn sm gold" data-add ${picked.size ? '' : 'disabled'}>${icon('plus')}${esc(t('cs.add'))} (${picked.size})</button></div>
         <div class="tbl-wrap"><table class="seq-tbl cs-tbl"><thead><tr><th></th><th>${esc(t('c.address'))}</th><th>${esc(t('c.owner'))}</th><th>${esc(t('cs.mail'))}</th><th class="num">${esc(t('c.years'))}</th><th class="num">${esc(t('c.built'))}</th><th class="num">${esc(t('cs.sqft'))}</th><th class="num">${esc(t('c.value'))}</th><th></th></tr></thead><tbody>
