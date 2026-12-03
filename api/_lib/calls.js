@@ -176,26 +176,53 @@ export async function alertTeam({ db, host, orgId, peer, reason, brief, kind = '
 // Jarvis by text: short alerts to the team's cells from the company number (new leads, hot texts, calls, late payments,
 // the morning summary). Who gets them: Settings > Jarvis by text; if nobody is set, the "transfer to" cell (Robert).
 // 7 am to 10 pm only; outside those hours the push notification and the bell still have it.
-export async function jarvisTeamNumbers(db, orgId) {
+// Who Jarvis texts, and about what. Settings "jarvisTexts":
+//   people: [{ name, phone, kinds: ['leads','calls','texts','payments','summary'], call: true|false }]  (each person their own topics;
+//            call = Jarvis also calls them for payments that are late or due today)
+//   Older format { to: [...], kinds: [...] } still works. With nothing set: the "Transfer to" cell, every topic.
+export async function jarvisPeople(db, orgId) {
   const cfg = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.jarvisTexts&select=value`)).json().catch(() => []))?.[0]?.value || {}
-  let to = (Array.isArray(cfg.to) ? cfg.to : String(cfg.to || '').split(/[,;\n]/)).map(e164).filter(Boolean)
-  if (!to.length) {
-    const va = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {}
-    const tr = e164(va.transfer); if (tr) to = [tr]
+  const ALL = ['leads', 'calls', 'texts', 'payments', 'summary']
+  let people = (Array.isArray(cfg.people) ? cfg.people : []).map(p => ({ name: String(p.name || '').slice(0, 60), phone: e164(p.phone), kinds: Array.isArray(p.kinds) ? p.kinds : ALL, call: !!p.call, lang: p.lang === 'es' ? 'es' : 'en' })).filter(p => p.phone)
+  if (!people.length) {
+    let to = (Array.isArray(cfg.to) ? cfg.to : String(cfg.to || '').split(/[,;\n]/)).map(e164).filter(Boolean)
+    if (!to.length) {
+      const va = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {}
+      const tr = e164(va.transfer); if (tr) to = [tr]
+    }
+    people = [...new Set(to)].map(phone => ({ name: '', phone, kinds: Array.isArray(cfg.kinds) ? cfg.kinds : ALL, call: false, lang: 'en' }))
   }
-  return { cfg, to: [...new Set(to)] }
+  return { cfg, people }
+}
+// Old name kept for callers that only need the numbers (team numbers never get AI replies).
+export async function jarvisTeamNumbers(db, orgId) {
+  const { cfg, people } = await jarvisPeople(db, orgId)
+  return { cfg, to: [...new Set(people.map(p => p.phone))] }
 }
 export async function jarvisText({ db, orgId, kind, text }) {
   const h = localHour(); if (h < 7 || h >= 22) return 0
-  const { cfg, to } = await jarvisTeamNumbers(db, orgId)
-  if (cfg.on === false || !to.length) return 0
-  if (Array.isArray(cfg.kinds) && !cfg.kinds.includes(kind)) return 0
+  const { cfg, people } = await jarvisPeople(db, orgId)
+  if (cfg.on === false) return 0
+  const to = [...new Set(people.filter(p => !kind || p.kinds.includes(kind)).map(p => p.phone))]
+  if (!to.length) return 0
   const org = (await (await db.rest(`orgs?id=eq.${orgId}&select=sms_number`)).json().catch(() => []))?.[0]
   if (!org?.sms_number) return 0
   const body = `Jarvis: ${String(text).replace(/\s+/g, ' ').trim()}`.slice(0, 600)
   const { sendSms } = await import('./outreach.js')
   let n = 0
-  for (const num of to.slice(0, 5)) { const r = await sendSms({ from: org.sms_number, to: num, body }).catch(() => null); if (r?.ok) n++ }
+  for (const num of to.slice(0, 6)) { const r = await sendSms({ from: org.sms_number, to: num, body }).catch(() => null); if (r?.ok) n++ }
+  return n
+}
+// Jarvis calls the people marked "call" for this topic (8 am to 9 pm El Paso) and tells them the brief.
+export async function jarvisCallPeople({ db, host, orgId, kind, reason, brief }) {
+  const h = localHour(); if (h < 8 || h >= 21) return 0
+  const { cfg, people } = await jarvisPeople(db, orgId)
+  if (cfg.on === false) return 0
+  let n = 0
+  for (const p of people.filter(x => x.call && x.kinds.includes(kind)).slice(0, 3)) {
+    const r = await placeCall({ db, host, orgId, to: p.phone, source: 'jarvis', lang: p.lang, data: { name: p.name || 'there', reason, brief } }).catch(() => null)
+    if (r?.ok) n++
+  }
   return n
 }
 

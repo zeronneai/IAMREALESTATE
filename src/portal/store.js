@@ -904,7 +904,7 @@ export async function reverseGeocode(lat, lng) {
 
 // ---------- portfolio & finance: recurring payments and what was paid ----------
 let obls = [], pays = []
-const oblRow = r => ({ id: r.id, invId: r.inventory_id, kind: r.kind, dir: r.direction, party: r.party || '', amount: +r.amount || 0, freq: r.frequency, dueDay: r.due_day, dueDate: r.due_date, grace: r.grace_days ?? 5, autopay: !!r.autopay, account: r.account || '', payUrl: r.pay_url || '', active: r.active !== false, notes: r.notes || '', lien: r.lien || 1, unit: r.unit || '', situation: r.situation || 'normal', extRef: r.ext_ref || '', label: r.label || '', payToken: r.pay_token || '', stripeAutopay: !!r.stripe_autopay, stripePmLabel: r.stripe_pm_label || '', stripeLastError: r.stripe_last_error || '', partyPhone: r.party_phone || '', remind: r.remind !== false })
+const oblRow = r => ({ id: r.id, invId: r.inventory_id, kind: r.kind, dir: r.direction, party: r.party || '', amount: +r.amount || 0, freq: r.frequency, dueDay: r.due_day, dueDate: r.due_date, grace: r.grace_days ?? 5, autopay: !!r.autopay, account: r.account || '', payUrl: r.pay_url || '', active: r.active !== false, notes: r.notes || '', lien: r.lien || 1, unit: r.unit || '', situation: r.situation || 'normal', extRef: r.ext_ref || '', label: r.label || '', payToken: r.pay_token || '', stripeAutopay: !!r.stripe_autopay, stripePmLabel: r.stripe_pm_label || '', stripeLastError: r.stripe_last_error || '', partyPhone: r.party_phone || '', partyEmail: r.party_email || '', remind: r.remind !== false })
 export const IN_KINDS = ['rent', 'wrap', 'loan']
 export const dirOf = kind => (IN_KINDS.includes(kind) ? 'in' : 'out')
 const payRow = r => ({ id: r.id, oblId: r.obligation_id, period: r.period, dueDate: r.due_date, amountDue: +r.amount_due || 0, paid: +r.amount_paid || 0, lateFee: +r.late_fee || 0, paidOn: r.paid_on, method: r.method || '', reference: r.reference || '', status: r.status, notes: r.notes || '' })
@@ -982,6 +982,7 @@ export async function saveObligation(ob) {
   if (ob.extRef) row.ext_ref = ob.extRef
   // Tenant or buyer phone for payment reminders (sent only when used, so saves work before cartera_20261202.sql).
   if (ob.partyPhone || ob.partyPhoneWas) row.party_phone = (ob.partyPhone || '').trim() || null
+  if (ob.partyEmail || ob.partyEmailWas) row.party_email = (ob.partyEmail || '').trim() || null
   if (ob.remind === false || ob.remindWas === false) row.remind = ob.remind !== false
   // Custom title ("Rent #14"). Only sent when used, so saves keep working before obligation_labels.sql is run.
   if (ob.label || ob.labelWas) row.label = (ob.label || '').trim() || null

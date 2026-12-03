@@ -1206,3 +1206,9 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .lien-form > * { min-width: 0; width: 100%; }
 .lien-form [name=holder] { grid-column: 2; }
 .lien-form button { grid-column: 1 / -1; justify-self: end; width: auto; }
+
+/* Jarvis by text: one row per person */
+.jt-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr) 64px 36px; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.jt-row .jt-k { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.jt-row .jt-k .chk { font-size: 12.5px; }
+.jt-row input, .jt-row select { min-width: 0; }

@@ -12,4 +12,6 @@ create index if not exists call_lines_call on call_lines(call_id, seq);
 alter table call_lines enable row level security;
 -- 2. Exact time a payment came in online (Stripe), shown on the Cartera card.
 alter table payments add column if not exists paid_at timestamptz;
+-- 3. Tenant email for payment reminders (besides the text).
+alter table obligations add column if not exists party_email text;
 select 'pendiente 3 dic ok' as status;

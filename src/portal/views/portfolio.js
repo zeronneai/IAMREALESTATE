@@ -96,7 +96,7 @@ function setup(v, done) {
 // Create or edit a recurring item or a one time bill.
 export function oblModal(ob, invId, done, preset = null) {
   const o = ob ? { ...ob } : { invId: invId || null, kind: invId ? 'mortgage' : 'other', party: '', amount: '', freq: invId ? 'monthly' : 'once', dueDay: 1, dueDate: '', grace: 5, autopay: false, account: '', payUrl: '', notes: '', lien: 1, unit: '', situation: 'normal', ...(preset || {}) }
-  o.labelWas = ob?.label || ''; o.partyPhoneWas = ob?.partyPhone || ''; o.remindWas = ob ? ob.remind !== false : true
+  o.labelWas = ob?.label || ''; o.partyPhoneWas = ob?.partyPhone || ''; o.partyEmailWas = ob?.partyEmail || ''; o.remindWas = ob ? ob.remind !== false : true
   const homes = S.inventory().filter(v => v.status !== 'sold')
   modal(`<h3>${esc(ob ? t('pf.edit_item') : t('pf.add_item'))}</h3>
     <form class="form-grid" data-ob>
@@ -105,6 +105,7 @@ export function oblModal(ob, invId, done, preset = null) {
       <div class="f"><label>${esc(t('pf.home'))}</label><select name="invId"><option value="">${esc(t('pf.company_bill'))}</option>${homes.map(v => `<option value="${esc(v.id)}" ${o.invId === v.id ? 'selected' : ''}>${esc(v.address)}</option>`).join('')}</select></div>
       <div class="f"><label>${esc(t('pf.party'))}</label><input name="party" value="${esc(o.party)}" placeholder="${esc(t('pf.party_ph'))}"></div>
       <div class="f" data-ph><label>${esc(t('cart.phone'))}</label><input name="partyPhone" type="tel" value="${esc(o.partyPhone || '')}" placeholder="(915) 555-0123"></div>
+      <div class="f" data-em><label>${esc(t('cart.email'))}</label><input name="partyEmail" type="email" value="${esc(o.partyEmail || '')}" placeholder="name@email.com"></div>
       <div class="f"><label>${esc(t('pf.amount'))}</label><input name="amount" type="number" step="0.01" value="${esc(o.amount)}" required></div>
       <div class="f"><label>${esc(t('pf.freq'))}</label><select name="freq">${['monthly', 'quarterly', 'yearly', 'once'].map(f => `<option value="${f}" ${o.freq === f ? 'selected' : ''}>${esc(t('pf.f_' + f))}</option>`).join('')}</select></div>
       <div class="f" data-dd><label>${esc(t('pf.due_day'))}</label><input name="dueDay" type="number" min="1" max="31" value="${esc(o.dueDay || 1)}"></div>
@@ -121,7 +122,7 @@ export function oblModal(ob, invId, done, preset = null) {
       <div class="full" style="display:flex;gap:8px;justify-content:space-between">${ob ? `<button type="button" class="btn ghost danger" data-del>${esc(t('org.delete'))}</button>` : '<span></span>'}<span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('org.save'))}</button></span></div>
     </form>`, (box, close) => {
     const f = box.querySelector('[data-ob]')
-    const sync = () => { const fr = f.freq.value; box.querySelector('[data-dd]').hidden = fr !== 'monthly'; box.querySelector('[data-dt]').hidden = fr === 'monthly'; const inb = S.IN_KINDS.includes(f.kind.value); box.querySelector('[data-ph]').hidden = !inb; box.querySelector('[data-rm]').hidden = !inb }
+    const sync = () => { const fr = f.freq.value; box.querySelector('[data-dd]').hidden = fr !== 'monthly'; box.querySelector('[data-dt]').hidden = fr === 'monthly'; const inb = S.IN_KINDS.includes(f.kind.value); box.querySelector('[data-ph]').hidden = !inb; box.querySelector('[data-em]').hidden = !inb; box.querySelector('[data-rm]').hidden = !inb }
     f.freq.onchange = sync; sync()
     f.kind.onchange = () => { if (S.IN_KINDS.includes(f.kind.value) && f.freq.value === 'once') f.freq.value = 'monthly'; sync() }
     box.querySelector('[data-del]')?.addEventListener('click', async () => { await S.deleteObligation(ob.id); close(); toast(t('org.deleted')); done() })

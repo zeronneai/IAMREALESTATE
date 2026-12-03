@@ -56,11 +56,21 @@ export async function settingsView(el) {
     </form></div>` : ''}
   <div class="grid-2">
     <div style="display:grid;gap:24px;align-content:start">
-      ${admin ? (() => { const jt = S.settings().jarvisTexts || {}, kinds = Array.isArray(jt.kinds) ? jt.kinds : ['leads', 'calls', 'texts', 'payments', 'summary'], tr = (S.settings().voiceAgent || {}).transfer || ''
-        return `<div class="card fade-in"><h3>💬 ${esc(t('jt.title'))}<span class="r pill ${jt.on === false ? '' : 'ok'}">${esc(jt.on === false ? t('pu.st_off') : t('pu.st_on'))}</span></h3><p class="lead">${esc(t('jt.lead'))}</p>
-        <form data-jtform style="display:grid;gap:8px">
-          <div class="f"><label>${esc(t('jt.to'))}</label><input name="to" value="${esc((jt.to || []).join(', '))}" placeholder="${esc(tr || '(915) 555-0123')}"><small class="muted">${esc(tr ? t('jt.default').replace('{n}', tr) : t('jt.none'))}</small></div>
-          ${['leads', 'calls', 'texts', 'payments', 'summary'].map(k => `<label class="chk"><input type="checkbox" name="k_${k}" ${kinds.includes(k) ? 'checked' : ''}> ${esc(t('jt.k_' + k))}</label>`).join('')}
+      ${admin ? (() => { const jt = S.settings().jarvisTexts || {}, K = ['leads', 'calls', 'texts', 'payments', 'summary']
+        // Each person gets only their topics. Nothing saved yet: the team's cells as a suggestion (press Save).
+        const saved = Array.isArray(jt.people) && jt.people.length
+        const ppl = saved ? jt.people : [
+          { name: 'Robert', phone: '(915) 259-7083', kinds: ['leads', 'calls', 'texts', 'summary'], call: false, lang: 'en' },
+          { name: 'Angie', phone: '(915) 352-5047', kinds: ['payments', 'summary'], call: true, lang: 'en' },
+          { name: 'Hugo', phone: '(915) 309-2311', kinds: ['leads', 'calls', 'texts'], call: false, lang: 'en' }]
+        const row = (p, i) => `<div class="jt-row" data-i="${i}">
+            <input name="n" value="${esc(p.name || '')}" placeholder="${esc(t('jt.name'))}"><input name="p" type="tel" value="${esc(p.phone || '')}" placeholder="(915) 555-0123">
+            <select name="l"><option value="en" ${p.lang !== 'es' ? 'selected' : ''}>EN</option><option value="es" ${p.lang === 'es' ? 'selected' : ''}>ES</option></select><button type="button" class="btn sm ghost" data-jtdel title="Remove">✕</button>
+            <div class="jt-k">${K.map(k => `<label class="chk"><input type="checkbox" name="k_${k}" ${(p.kinds || K).includes(k) ? 'checked' : ''}> ${esc(t('jt.s_' + k))}</label>`).join('')}<label class="chk" title="${esc(t('jt.call_tip'))}"><input type="checkbox" name="c" ${p.call ? 'checked' : ''}> 📞 ${esc(t('jt.call'))}</label></div></div>`
+        return `<div class="card fade-in"><h3>💬 ${esc(t('jt.title'))}<span class="r pill ${jt.on === false ? '' : 'ok'}">${esc(jt.on === false ? t('pu.st_off') : t('pu.st_on'))}</span></h3><p class="lead">${esc(t('jt.lead2'))}</p>
+        ${saved ? '' : `<div class="alert">${esc(t('jt.suggest'))}</div>`}
+        <form data-jtform style="display:grid;gap:10px"><div data-jtrows style="display:grid;gap:10px">${ppl.map(row).join('')}</div>
+          <button type="button" class="btn sm ghost" data-jtadd style="justify-self:start">+ ${esc(t('jt.add'))}</button>
           <label class="chk"><input type="checkbox" name="on" ${jt.on === false ? '' : 'checked'}> ${esc(t('jt.on'))}</label>
           <div style="display:flex;justify-content:flex-end"><button class="btn sm gold">${esc(t('s.save'))}</button></div></form></div>` })() : ''}
       <div class="card fade-in" id="pushcard"><h3>🔔 ${esc(t('pu.title'))}<span class="r pill" data-pustate>…</span></h3><p class="lead">${esc(t('pu.lead'))}</p>
@@ -200,11 +210,22 @@ export async function settingsView(el) {
     }
     off.onclick = async () => { await pushOff(); toast(t('pu.offed')); paint(await pushState()) }
   })()
-  el.querySelector('[data-jtform]')?.addEventListener('submit', async e => {
-    e.preventDefault(); const f = e.target
-    const to = String(f.to.value || '').split(/[,;\n]/).map(x => x.replace(/[^\d+]/g, '')).filter(x => x.replace(/\D/g, '').length >= 10)
-    try { await S.saveSettings({ jarvisTexts: { on: f.on.checked, to, kinds: ['leads', 'calls', 'texts', 'payments', 'summary'].filter(k => f['k_' + k].checked) } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }
-  })
+  const jtf = el.querySelector('[data-jtform]')
+  if (jtf) {
+    jtf.addEventListener('click', e => { if (e.target.closest('[data-jtdel]')) e.target.closest('.jt-row').remove() })
+    jtf.querySelector('[data-jtadd]').onclick = () => {
+      const rows = jtf.querySelector('[data-jtrows]'), tpl = rows.querySelector('.jt-row')
+      const n = tpl ? tpl.cloneNode(true) : null; if (!n) return
+      n.querySelectorAll('input[name=n],input[name=p]').forEach(i => { i.value = '' }); n.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = c.name !== 'c' }); rows.append(n)
+    }
+    jtf.addEventListener('submit', async e => {
+      e.preventDefault()
+      const K = ['leads', 'calls', 'texts', 'payments', 'summary']
+      const people = [...jtf.querySelectorAll('.jt-row')].map(r => ({ name: r.querySelector('[name=n]').value.trim(), phone: r.querySelector('[name=p]').value.replace(/[^\d+]/g, ''), lang: r.querySelector('[name=l]').value, kinds: K.filter(k => r.querySelector(`[name=k_${k}]`).checked), call: r.querySelector('[name=c]').checked }))
+        .filter(p => p.phone.replace(/\D/g, '').length >= 10)
+      try { await S.saveSettings({ jarvisTexts: { on: jtf.on.checked, people } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }
+    })
+  }
   el.querySelector('[data-acqform]')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.saveSettings({ acqAuto: new FormData(e.target).get('acq') }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   el.querySelector('[data-amform]')?.addEventListener('submit', async e => { e.preventDefault(); const fd = new FormData(e.target); try { await S.saveSettings({ mailAuto: { on: fd.get('on') === 'on', lang: fd.get('lang') === 'es' ? 'es' : 'en' } }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   fetch('/api/research').then(r => r.json()).then(j => { const a = el.querySelector('[data-amready]'); if (a) { a.textContent = j.mail ? t('pay.st_live') : t('pay.st_off'); a.className = 'r pill ' + (j.mail ? 'ok' : 'warn') } }).catch(() => {})
