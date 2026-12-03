@@ -24,13 +24,23 @@ export function computeAlerts() {
   const cur = S.monthStart()
   for (const it of [...S.periodItems(shift(cur, -1)), ...S.periodItems(cur)]) {
     const where = it.inv?.address || it.ob.party || ''
-    if (it.status === 'late') add(`late:${it.ob.id}:${it.period}`, 'bad', 'money', `${t(it.ob.dir === 'in' ? 'al.late_in' : 'al.late_out')}: ${title(it.ob)} · ${where} · ${money(it.amount)}`, '#/finance')
-    else if (!it.pay && it.status !== 'autopay' && it.due >= todayStr() && days(it.due) <= 3) add(`due:${it.ob.id}:${it.period}`, 'warn', 'money', `${t(it.ob.dir === 'in' ? 'al.due_in' : 'al.due_out')} ${date(it.due)}: ${title(it.ob)} · ${where} · ${money(it.amount)}`, '#/finance')
+    if (it.status === 'late') add(`late:${it.ob.id}:${it.period}`, 'bad', 'money', `${t(it.ob.dir === 'in' ? 'al.late_in' : 'al.late_out')}: ${title(it.ob)} · ${where} · ${money(it.amount)}`, '#/cartera')
+    else if (!it.pay && it.status !== 'autopay' && it.due >= todayStr() && days(it.due) <= 3) add(`due:${it.ob.id}:${it.period}`, 'warn', 'money', `${t(it.ob.dir === 'in' ? 'al.due_in' : 'al.due_out')} ${date(it.due)}: ${title(it.ob)} · ${where} · ${money(it.amount)}`, '#/cartera')
   }
   // Accounts in a special situation (eviction, payment plan, foreclosure, disconnected).
   for (const o of S.obligations().filter(o => o.active && ['eviction', 'payment_plan', 'foreclosure', 'disconnected'].includes(o.situation))) {
     const v = S.inventory().find(x => x.id === o.invId)
-    add(`sit:${o.id}:${o.situation}`, o.situation === 'payment_plan' ? 'info' : 'warn', 'money', `${t('pf.s_' + o.situation)}: ${title(o)}${o.party ? ' · ' + o.party : ''}${v ? ' · ' + v.address : ''}`, '#/portfolio')
+    add(`sit:${o.id}:${o.situation}`, o.situation === 'payment_plan' ? 'info' : 'warn', 'money', `${t('pf.s_' + o.situation)}: ${title(o)}${o.party ? ' · ' + o.party : ''}${v ? ' · ' + v.address : ''}`, '#/cartera')
+  }
+  // Discrepancies: a payment recorded for less than what was due (last 3 months).
+  for (const it of [shift(cur, -2), shift(cur, -1), cur].flatMap(p => S.periodItems(p)).filter(i => i.pay?.status === 'partial')) {
+    add(`part:${it.ob.id}:${it.period}`, 'warn', 'money', `${t('al.partial')}: ${title(it.ob)} · ${it.inv?.address || it.ob.party || ''} · ${money(it.pay.paid)} ${t('pf.of')} ${money(it.amount)}`, '#/cartera')
+  }
+  // Rehab: spending at 90% of the budget or over it.
+  for (const v of S.inventory().filter(v => v.status !== 'sold' && (v.rehabBudget || 0) > 0)) {
+    const spent = (v.rehabItems || []).reduce((a, r) => a + (+r.actual || 0), 0) || v.rehabActual || 0, pct = spent / v.rehabBudget
+    if (pct >= 1) add(`rehab_over:${v.id}`, 'bad', 'homes', `${t('al.rehab_over')}: ${v.address} · ${money(spent)} / ${money(v.rehabBudget)}`, '#/cartera')
+    else if (pct >= .9) add(`rehab_90:${v.id}`, 'warn', 'homes', `${t('al.rehab_near')}: ${v.address} · ${money(spent)} / ${money(v.rehabBudget)}`, '#/cartera')
   }
   // Mortgage statements due within a week and not paid.
   for (const v of S.inventory()) for (const s of v.statements || []) {

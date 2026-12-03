@@ -3,6 +3,7 @@
 // texts waiting for an answer, and hot calls from the AI agent not reviewed yet. Nothing urgent, no call.
 import { sb } from '../_lib/outreach.js'
 import { placeCall, TZ } from '../_lib/calls.js'
+import { applies, dueOn, monthOf } from '../_lib/pay.js'
 export const config = { maxDuration: 60 }
 
 const WORKING = ['contacted', 'appointment', 'offer', 'under_contract']
@@ -27,6 +28,15 @@ export async function urgentItems(db, orgId, now = new Date()) {
   const msgs = await (await db.rest(`messages?org_id=eq.${orgId}&direction=eq.in&read=eq.false&select=peer&limit=200`)).json().catch(() => [])
   const peers = new Set((Array.isArray(msgs) ? msgs : []).map(m => m.peer))
   if (peers.size) items.push(`${peers.size} ${peers.size === 1 ? 'person is' : 'people are'} waiting for an answer to a text or email.`)
+  // Money: rent, wraps and loans not paid after the grace days this month, and rehab over budget.
+  const period = monthOf(new Date(today + 'T12:00:00'))
+  const obs = await (await db.rest(`obligations?org_id=eq.${orgId}&direction=eq.in&active=is.true&select=id,amount,frequency,due_day,due_date,grace_days,party,label,kind,situation`)).json().catch(() => [])
+  const pays = await (await db.rest(`payments?org_id=eq.${orgId}&period=eq.${period}&select=obligation_id,amount_paid,status`)).json().catch(() => [])
+  const paid = new Map((Array.isArray(pays) ? pays : []).map(p => [p.obligation_id, p]))
+  const lateList = (Array.isArray(obs) ? obs : []).filter(o => applies(o, period) && o.situation !== 'vacant').filter(o => { const due = dueOn(o, period), g = new Date(due + 'T12:00:00'); g.setDate(g.getDate() + (o.grace_days ?? 5)); const p = paid.get(o.id); return today > g.toISOString().slice(0, 10) && (!p || p.status === 'partial') })
+  if (lateList.length) items.push(`${lateList.length} ${lateList.length === 1 ? 'payment is' : 'payments are'} late this month: ${lateList.slice(0, 4).map(o => o.party || o.label || o.kind).join(', ')}. They are in Portfolio and Finance, payments board.`)
+  const over = await (await db.rest(`inventory?org_id=eq.${orgId}&status=neq.sold&rehab_budget=gt.0&select=address,rehab_budget,rehab_actual`)).json().catch(() => [])
+  for (const v of (Array.isArray(over) ? over : []).filter(v => (+v.rehab_actual || 0) > +v.rehab_budget).slice(0, 3)) items.push(`The rehab at ${v.address} is over budget: spent ${Math.round(v.rehab_actual)} of ${Math.round(v.rehab_budget)} dollars.`)
   const hot = await (await db.rest(`voice_calls?org_id=eq.${orgId}&interest=eq.hot&reviewed=eq.false&select=data,phone&limit=20`)).json().catch(() => [])
   for (const c of Array.isArray(hot) ? hot : []) items.push(`Hot lead from the AI phone agent not reviewed yet: ${c.data?.name || c.phone || 'unknown'}${c.data?.property_address ? ' about ' + c.data.property_address : ''}.`)
   return items
