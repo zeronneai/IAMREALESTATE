@@ -1212,3 +1212,5 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .jt-row .jt-k { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .jt-row .jt-k .chk { font-size: 12.5px; }
 .jt-row input, .jt-row select { min-width: 0; }
+
+.jf-new { border-color: var(--gold, #d4a843) !important; box-shadow: 0 0 0 2px rgba(212,168,67,.25); }

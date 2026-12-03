@@ -70,6 +70,30 @@ export function inventoryView(el) {
   })
 }
 
+// Jarvis fills the empty boxes with what the portal already knows about this home (the team checks and saves):
+// purchase date and price from the deed, rent and tenant from Cartera, holding cost from its monthly bills,
+// rehab actual from the rehab items, list price from the website listing.
+function jarvisFill(v) {
+  const out = {}
+  const key = a => String(a || '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ')
+  const p = (v.parcelId && S.parcel(v.parcelId)) || S.parcels().find(x => key(x.address) && key(x.address) === key(v.address)) || null
+  if (p?.lastDeedDate && (!v.acquiredOn || Math.abs(new Date(p.lastDeedDate) - new Date(v.acquiredOn)) < 120 * 86400e3)) {
+    out.acquiredOn = p.lastDeedDate
+    if (p.lastSalePrice) out.purchasePrice = Math.round(p.lastSalePrice)
+  }
+  const obs = S.obligations().filter(o => o.invId === v.id && o.active !== false)
+  const rent = obs.find(o => o.kind === 'rent') || obs.find(o => S.dirOf(o.kind) === 'in')
+  if (rent) { out.rent = Math.round(rent.amount); if (rent.party) out.tenant = rent.party }
+  const perMonth = o => o.freq === 'monthly' ? o.amount : o.freq === 'quarterly' ? o.amount / 3 : o.freq === 'yearly' ? o.amount / 12 : 0
+  const hold = obs.filter(o => S.dirOf(o.kind) === 'out').reduce((a, o) => a + perMonth({ ...o, amount: +o.amount || 0 }), 0)
+  if (hold > 0) out.holdingMonth = Math.round(hold)
+  const spent = (v.rehabItems || []).reduce((a, i) => a + (+i.actual || 0), 0)
+  if (spent > 0) out.rehabActual = Math.round(spent)
+  if (v.listing?.price) out.listPrice = Math.round(+v.listing.price)
+  if (v.status === 'rented' && !out.tenant && rent?.party) out.tenant = rent.party
+  return out
+}
+
 function editInventory(v) {
   const fld = (k, label, type = 'number', extra = '') => `<div class="f"><label>${esc(label)}</label><input name="${k}" type="${type}" value="${esc(v[k] ?? '')}" ${extra}/></div>`
   modal(`<h3>${esc(v.address || t('inv.add'))}</h3>
@@ -84,8 +108,19 @@ function editInventory(v) {
     ${fld('tenant', t('inv.tenant'), 'text')}${fld('rent', t('inv.rent'), 'number', 'step="25"')}
     ${fld('holdingMonth', 'Holding cost / month', 'number', 'step="25"')}
     <div class="f full"><label>${esc(t('d.notes'))}</label><input name="notes" value="${esc(v.notes || '')}" /></div>
-    <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${v.id ? `<button type="button" class="btn" data-weblist>${icon('upload')}${esc(t('pub.edit_listing'))}</button>` : '<span></span>'}<span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-close>${esc(t('d.close'))}</button><button class="btn gold">${esc(t('s.save'))}</button></span></div>
+    <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${v.id ? `<button type="button" class="btn" data-weblist>${icon('upload')}${esc(t('pub.edit_listing'))}</button>` : '<span></span>'}<span style="display:flex;gap:8px">${v.id ? `<button type="button" class="btn ghost" data-jfill title="${esc(t('jf.tip'))}">✨ ${esc(t('jf.btn'))}</button>` : ''}<button type="button" class="btn ghost" data-close>${esc(t('d.close'))}</button><button class="btn gold">${esc(t('s.save'))}</button></span></div>
   </form>`, (box, close) => {
+    box.querySelector('[data-jfill]')?.addEventListener('click', () => {
+      const f = box.querySelector('[data-f]'), got = jarvisFill(v)
+      let n = 0
+      for (const [k, val] of Object.entries(got)) {
+        const inp = f.elements[k]; if (!inp || val == null || val === '') continue
+        const cur = String(inp.value || '').trim()
+        if (cur && cur !== '0') continue // never overwrite what the team typed
+        inp.value = val; inp.classList.add('jf-new'); n++
+      }
+      toast(n ? t('jf.done').replace('{n}', n) : t('jf.none'))
+    })
     box.querySelector('[data-weblist]')?.addEventListener('click', () => { close(); publishEditor(S.inventory().find(x => x.id === v.id), { publishAfter: false }) })
     box.querySelector('[data-f]').onsubmit = async e => {
       e.preventDefault()

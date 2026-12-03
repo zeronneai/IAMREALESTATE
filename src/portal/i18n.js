@@ -13,6 +13,8 @@ const D = {
   'jt.s_leads': ['Leads', 'Leads'], 'jt.s_calls': ['Calls', 'Llamadas'], 'jt.s_texts': ['Texts', 'Textos'], 'jt.s_payments': ['Payments', 'Pagos'], 'jt.s_summary': ['Morning summary', 'Resumen de la mañana'],
   'jt.name': ['Name', 'Nombre'], 'jt.add': ['Add person', 'Agregar persona'], 'jt.call': ['Call', 'Llamada'],
   'jt.call_tip': ['Jarvis calls for payments that are late or due today (8 am to 9 pm)', 'Jarvis llama por pagos atrasados o que vencen hoy (8 am a 9 pm)'],
+  'jf.btn': ['Fill with Jarvis', 'Llenar con Jarvis'], 'jf.tip': ['Fills only the empty boxes with what the portal already knows: deed, Cartera rent and bills, rehab items, website listing', 'Llena solo los campos vacíos con lo que el portal ya sabe: escritura, renta y pagos de Cartera, gastos de rehab, anuncio de la página'],
+  'jf.done': ['Jarvis filled {n} fields (in gold). Check them and press Save.', 'Jarvis llenó {n} campos (en dorado). Revísalos y dale Guardar.'], 'jf.none': ['Nothing new to fill: the portal has no more data on this home yet.', 'Nada nuevo para llenar: el portal todavía no tiene más datos de esta casa.'],
   'cart.email': ['Email (reminders)', 'Correo (recordatorios)'],
   'cart.paid_online': ['Paid online', 'Pagado en línea'],
   'cart.t_money': ['To pay / To collect', 'Por pagar / Por cobrar'],
