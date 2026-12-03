@@ -3,7 +3,7 @@
 // the app_secrets table (server only, no browser can read it). kind: texts | leads | payments | jarvis.
 // web-push is loaded only when needed, so a problem with it can never break calls or texts.
 let wpMod = null
-const wp = async () => { if (!wpMod) wpMod = (await import('web-push')).default; return wpMod }
+const wp = async () => { if (!wpMod) { const m = await import('web-push'); wpMod = m.default?.generateVAPIDKeys ? m.default : m } return wpMod }
 
 let keys = null
 export async function vapid(db) {
