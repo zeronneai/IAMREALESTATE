@@ -1201,3 +1201,8 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .pf-bar.over i { background: var(--bad) !important; }
 .rh-in { width: 100%; min-width: 78px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13px; }
 .btn[hidden] { display: none !important; }
+/* Add lien form: two rows that always fit inside the card */
+.inline-form.lien-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lien-form > * { min-width: 0; width: 100%; }
+.lien-form [name=holder] { grid-column: 2; }
+.lien-form button { grid-column: 1 / -1; justify-self: end; width: auto; }

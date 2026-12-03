@@ -37,6 +37,12 @@ export default async function handler(req, res) {
   const order = new Map(ids.map((id, k) => [id, k])); todo.sort((a, b) => order.get(a.id) - order.get(b.id))
   try {
     const r = await researchParcels(db, todo.slice(0, cap))
+    // Save what happened today so Jarvis can tell the team in the morning summary.
+    try {
+      const org = await siteOrg(db)
+      const owe = todo.slice(0, cap).length ? (await (await db.rest(`parcels?id=in.(${todo.slice(0, cap).map(x => x.id).join(',')})&tags=cs.{tax_delinquent}&select=id`)).json().catch(() => [])).length : 0
+      await db.rest('settings?on_conflict=org_id,key', { method: 'POST', headers: { 'content-type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ org_id: org.id, key: 'research_day', value: { day: today, added: scan?.added || 0, researched: r.saved || 0, phones: r.phones || 0, owe, left: Math.max(0, todo.length - cap) } }) })
+    } catch { /* the summary is best effort */ }
     // 3) Postcard to every upcoming foreclosure not mailed yet (when turned on in Settings).
     let mail = null
     try { mail = await autoMail(db, await siteOrg(db)) } catch (e) { mail = { error: String(e.message).slice(0, 200) } }

@@ -408,6 +408,7 @@ const D = {
   'dnc.import': ['Import Do Not Call file', 'Importar archivo de No llamar'],
   'dnc.reminder': ['Before calling or texting: check DNC, honor opt outs, call 8am to 9pm local time, and text only with consent (TCPA).', 'Antes de llamar o mandar mensaje: revisa DNC, respeta a quien pidió no ser contactado, llama de 8am a 9pm y manda mensajes solo con consentimiento (TCPA).'],
   'l.add': ['Add lien', 'Agregar gravamen'],
+  'd.pubrec': ['Public records', 'Registros públicos'],
   'l.type': ['Type', 'Tipo'],
   'l.holder': ['Holder', 'Acreedor'],
   'l.amount': ['Amount', 'Monto'],

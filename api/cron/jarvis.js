@@ -43,6 +43,14 @@ export async function urgentItems(db, orgId, now = new Date()) {
   return items
 }
 
+// Not urgent, just news: what the property database did overnight.
+async function researchNews(db, orgId) {
+  const today = dayOf(new Date())
+  const rd = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.research_day&select=value`)).json().catch(() => []))?.[0]?.value
+  if (rd?.day !== today || !(rd.added || rd.researched)) return null
+  return `Overnight I ${rd.added ? `found ${rd.added} new foreclosure${rd.added === 1 ? '' : 's'} and ` : ''}researched ${rd.researched} home${rd.researched === 1 ? '' : 's'}: ${rd.phones} new owner phone${rd.phones === 1 ? '' : 's'}${rd.owe ? `, ${rd.owe} owe back taxes` : ''}. They are in Batch leads.`
+}
+
 export default async function handler(req, res) {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'unauthorized' })
   const db = sb(); if (!db.ok) return res.status(503).json({ error: 'not_configured' })
@@ -51,6 +59,11 @@ export default async function handler(req, res) {
   const out = { orgs: 0, calls: 0, errors: [] }
   for (const o of Array.isArray(orgs) ? orgs : []) {
     const items = await urgentItems(db, o.id)
+    const news = await researchNews(db, o.id).catch(() => null)
+    if (news) {
+      await jarvisText({ db, orgId: o.id, kind: 'leads', text: news }).catch(() => 0)
+      await pushOrg(db, o.id, 'leads', { title: 'Jarvis: new foreclosures researched', body: news, url: '/portal/#/lists' }).catch(() => 0)
+    }
     if (!items.length) continue
     out.orgs++
     await jarvisText({ db, orgId: o.id, kind: 'summary', text: `Good morning! Today: ${items.slice(0, 4).join(' ')}` }).catch(() => 0)
