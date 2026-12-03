@@ -8,10 +8,10 @@
 create or replace function owners_text(o text[]) returns text language sql immutable as $$ select coalesce(array_to_string(o, ' '), '') $$;
 create or replace function owner_kind(o text[]) returns text language sql immutable as $$
   select case
-    when owners_text(o) ~* '\m(ESTATE|EST OF|HEIRS|DECEASED|DECD)\M' then 'estate'
-    when owners_text(o) ~* '\m(TRUST|TRUSTEE|TRUSTEES|LIVING TR|REV TR)\M' then 'trust'
-    when owners_text(o) ~* '\m(LLC|L L C|INC|CORP|CORPORATION|LTD|LP|COMPANY|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|PARTNERS|VENTURES)\M' then 'company'
-    when owners_text(o) ~* '\m(CITY OF|COUNTY|STATE OF|ISD|CHURCH|AUTHORITY)\M' then 'public'
+    when public.owners_text(o) ~* '\m(ESTATE|EST OF|HEIRS|DECEASED|DECD)\M' then 'estate'
+    when public.owners_text(o) ~* '\m(TRUST|TRUSTEE|TRUSTEES|LIVING TR|REV TR)\M' then 'trust'
+    when public.owners_text(o) ~* '\m(LLC|L L C|INC|CORP|CORPORATION|LTD|LP|COMPANY|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|PARTNERS|VENTURES)\M' then 'company'
+    when public.owners_text(o) ~* '\m(CITY OF|COUNTY|STATE OF|ISD|CHURCH|AUTHORITY)\M' then 'public'
     else 'person' end $$;
 create index if not exists epcad_parcels_kind_idx on epcad_parcels(owner_kind(owners));
 
