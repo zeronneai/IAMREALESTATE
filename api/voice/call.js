@@ -50,7 +50,8 @@ export default async function handler(req, res) {
       if (id) await db.rest(`voice_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ data: { answered: true }, summary: 'Answered by the team.', reviewed: true }) })
       return out(res, '<Hangup/>')
     }
-    return out(res, id && aiReady ? toAgent(id) : voicemail)
+    // Nobody answered: stop the team transcript so the AI part is not written twice.
+    return out(res, `<Stop><Transcription name="team"/></Stop>` + (id && aiReady ? toAgent(id) : voicemail))
   }
 
   // A call comes in: save it, then ring the team (office hours) or let the AI answer.
@@ -63,7 +64,12 @@ export default async function handler(req, res) {
   const row = { id, org_id: org.id, source: 'phone', direction: 'in', phone: from, lang, transcript: [], status: 'ringing', call_sid: p.CallSid || null, data }
   if (open && fwd) {
     await db.rest('voice_calls', { method: 'POST', body: JSON.stringify(row) })
-    return out(res, `<Dial timeout="20" action="/api/voice/call?after=1&amp;id=${id}" callerId="${xml(p.From || to)}">${xml(fwd)}</Dial>`)
+    // Live transcript of the call when the team answers (setting voiceAgent.transcribeTeam, on unless set to false).
+    // Short notice first, since some states need both sides to know. Deepgram "multi" handles English and Spanish.
+    const tx = cfg.transcribeTeam !== false
+      ? `<Say voice="Polly.Joanna">This call may be recorded.</Say><Start><Transcription name="team" statusCallbackUrl="https://${xml(host)}/api/voice/transcript?id=${id}" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="${xml(process.env.TRANSCRIBE_LANG || 'multi')}" track="both_tracks" inboundTrackLabel="caller" outboundTrackLabel="team"/></Start>`
+      : ''
+    return out(res, tx + `<Dial timeout="20" action="/api/voice/call?after=1&amp;id=${id}" callerId="${xml(p.From || to)}">${xml(fwd)}</Dial>`)
   }
   if (!aiReady) { await db.rest('voice_calls', { method: 'POST', body: JSON.stringify(row) }); return out(res, voicemail) }
   // The AI answers right here (no extra hop): greeting saved as the first turn, audio from the cache when it exists.

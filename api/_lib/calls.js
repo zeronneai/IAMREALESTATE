@@ -133,6 +133,27 @@ export async function finishCall({ db, host, call, p }) {
   if (hotCall) await alertCall({ db, host, call, data }).catch(e => console.error('jarvis alert', e.message))
 }
 
+// A call the team answered: the live transcript lines become the call transcript, Claude writes the summary and
+// Jarvis texts it. Caller = inbound track, team member = outbound track (what the caller hears).
+export async function finishTeamCall({ db, id }) {
+  const call = (await (await db.rest(`voice_calls?id=eq.${id}&select=*`)).json().catch(() => []))?.[0]
+  if (!call || !call.data?.answered) return 0
+  const rows = await (await db.rest(`call_lines?call_id=eq.${id}&order=seq.asc,id.asc&select=track,text`)).json().catch(() => [])
+  if (!Array.isArray(rows) || !rows.length) return 0
+  const tr = rows.map(r => ({ role: /outbound/.test(r.track) ? 'agent' : 'caller', text: r.text }))
+  const lang = call.lang === 'es' ? 'es' : 'en'
+  const done = { transcript: tr }
+  if (process.env.ANTHROPIC_API_KEY && tr.some(x => x.role === 'caller')) {
+    const lines = tr.map(x => `${x.role === 'agent' ? 'Team member' : 'Caller'}: ${x.text}`).join('\n')
+    const out = await claude({ system: SUMMARY_PROMPT, messages: [{ role: 'user', content: `Language for summary and next_step: ${lang === 'es' ? 'Spanish' : 'English'}\nThis was an incoming call to the company line answered by a person on the team (not the AI). The caller phone number is ${call.phone || 'unknown'}. The transcript is automatic and may have small errors.\n\n${lines}` }], max: 700 }).catch(() => '')
+    const m = out.match(/\{[\s\S]*\}/); let data = null; try { data = m ? JSON.parse(m[0]) : null } catch { data = null }
+    if (data) Object.assign(done, { summary: data.summary || call.summary, interest: data.interest || null, data: { ...(call.data || {}), ...data, answered: true } })
+  }
+  await db.rest(`voice_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(done) })
+  if (done.summary && done.summary !== call.summary) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `Call with ${done.data?.name || fmt(call.phone) || 'a caller'}${done.data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary}${done.data?.next_step ? ' Next: ' + done.data.next_step : ''} Transcript in the portal.` }).catch(() => 0)
+  return tr.length
+}
+
 // Jarvis calls the team members who turned on Jarvis calls (8 am to 9 pm El Paso time).
 // Once per person who reached out every 3 hours, so a long chat does not ring the team again and again.
 export async function alertTeam({ db, host, orgId, peer, reason, brief, kind = 'hot', sms = null }) {
