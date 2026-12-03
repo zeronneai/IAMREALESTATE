@@ -4,7 +4,7 @@
 // never for homes in eviction or vacant, at most once per step and month. Autopay items skip the "before" and "due" steps.
 import { sb, sendSms } from '../_lib/outreach.js'
 import { applies, dueOn, monthOf } from '../_lib/pay.js'
-import { TZ } from '../_lib/calls.js'
+import { TZ, jarvisText } from '../_lib/calls.js'
 import { pushOrg } from '../_lib/push.js'
 export const config = { maxDuration: 120 }
 
@@ -54,6 +54,7 @@ export default async function handler(req, res) {
     const s = await sendSms({ from: org.sms_number, to, body, statusCallback: `https://${host}/api/outreach/inbound?status=1` })
     await db.rest('messages', { method: 'POST', body: JSON.stringify({ org_id: ob.org_id, channel: 'sms', direction: 'out', peer: to, body, status: s.ok ? s.status : 'failed', provider_id: s.id || null, error: s.ok ? null : String(s.error || '').slice(0, 200) }) })
     if (s.ok) out.sent++; else out.failed++
+    if (step === 'late') await jarvisText({ db, orgId: ob.org_id, kind: 'payments', text: `Late payment: ${ob.party || what}, ${usd(owed)} was due ${nice(due)}. We texted them a reminder.` }).catch(() => 0)
     if (step === 'late') await pushOrg(db, ob.org_id, 'payments', { title: `Late payment: ${ob.party || what}`, body: `${usd(owed)} was due ${nice(due)}. We texted them a reminder.`, url: '/portal/#/cartera' }).catch(() => 0)
   }
   res.status(200).json({ ok: true, today, period, ...out })

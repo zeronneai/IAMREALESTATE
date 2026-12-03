@@ -56,6 +56,13 @@ export async function settingsView(el) {
     </form></div>` : ''}
   <div class="grid-2">
     <div style="display:grid;gap:24px;align-content:start">
+      ${admin ? (() => { const jt = S.settings().jarvisTexts || {}, kinds = Array.isArray(jt.kinds) ? jt.kinds : ['leads', 'calls', 'texts', 'payments', 'summary'], tr = (S.settings().voiceAgent || {}).transfer || ''
+        return `<div class="card fade-in"><h3>💬 ${esc(t('jt.title'))}<span class="r pill ${jt.on === false ? '' : 'ok'}">${esc(jt.on === false ? t('pu.st_off') : t('pu.st_on'))}</span></h3><p class="lead">${esc(t('jt.lead'))}</p>
+        <form data-jtform style="display:grid;gap:8px">
+          <div class="f"><label>${esc(t('jt.to'))}</label><input name="to" value="${esc((jt.to || []).join(', '))}" placeholder="${esc(tr || '(915) 555-0123')}"><small class="muted">${esc(tr ? t('jt.default').replace('{n}', tr) : t('jt.none'))}</small></div>
+          ${['leads', 'calls', 'texts', 'payments', 'summary'].map(k => `<label class="chk"><input type="checkbox" name="k_${k}" ${kinds.includes(k) ? 'checked' : ''}> ${esc(t('jt.k_' + k))}</label>`).join('')}
+          <label class="chk"><input type="checkbox" name="on" ${jt.on === false ? '' : 'checked'}> ${esc(t('jt.on'))}</label>
+          <div style="display:flex;justify-content:flex-end"><button class="btn sm gold">${esc(t('s.save'))}</button></div></form></div>` })() : ''}
       <div class="card fade-in" id="pushcard"><h3>🔔 ${esc(t('pu.title'))}<span class="r pill" data-pustate>…</span></h3><p class="lead">${esc(t('pu.lead'))}</p>
         <form data-puform style="display:grid;gap:8px">${['texts', 'leads', 'payments', 'jarvis'].map(k => `<label class="chk"><input type="checkbox" name="${k}" checked> ${esc(t('pu.k_' + k))}</label>`).join('')}
           <p class="muted" data-punote style="font-size:12px;margin:0"></p>
@@ -86,7 +93,7 @@ export async function settingsView(el) {
         </form></div>` : ''}
       ${admin ? `<div class="card fade-in"><h3>🔎 ${esc(t('rs.set_title'))}<span class="r pill" data-rsready>…</span></h3><p class="lead">${esc(t('rs.set_lead'))}</p></div>` : ''}
       ${admin ? `<div class="card fade-in"><h3>🏠 ${esc(t('acq.title'))}</h3><p class="lead">${esc(t('acq.lead'))}</p>
-        <form data-acqform style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="flex:1;min-width:220px"><label>${esc(t('acq.when'))}</label><select name="acq">${['under_contract', 'offer', 'appointment', 'off'].map(k => `<option value="${k}" ${(S.settings().acqAuto || 'under_contract') === k ? 'selected' : ''}>${esc(t('acq.' + k))}</option>`).join('')}</select></div><button class="btn sm gold">${esc(t('pay.o_save'))}</button></form></div>` : ''}
+        <form data-acqform style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="flex:1;min-width:220px"><label>${esc(t('acq.when'))}</label><select name="acq">${['under_contract', 'offer', 'appointment', 'off'].map(k => `<option value="${k}" ${(S.settings().acqAuto || 'under_contract') === k ? 'selected' : ''}>${esc(t('acq.' + k))}</option>`).join('')}</select></div><button class="btn sm gold">${esc(t('s.save'))}</button></form></div>` : ''}
       ${admin ? `<div class="card fade-in"><h3>✉️ ${esc(t('am.title'))}<span class="r pill" data-amready>…</span></h3><p class="lead">${esc(t('am.lead'))}</p>
         <form data-amform style="display:grid;gap:8px">${(() => { const c = S.settings().mailAuto || {}; return `
           <label class="chk"><input type="checkbox" name="on" ${c.on ? 'checked' : ''}> ${esc(t('am.on'))}</label>
@@ -193,6 +200,11 @@ export async function settingsView(el) {
     }
     off.onclick = async () => { await pushOff(); toast(t('pu.offed')); paint(await pushState()) }
   })()
+  el.querySelector('[data-jtform]')?.addEventListener('submit', async e => {
+    e.preventDefault(); const f = e.target
+    const to = String(f.to.value || '').split(/[,;\n]/).map(x => x.replace(/[^\d+]/g, '')).filter(x => x.replace(/\D/g, '').length >= 10)
+    try { await S.saveSettings({ jarvisTexts: { on: f.on.checked, to, kinds: ['leads', 'calls', 'texts', 'payments', 'summary'].filter(k => f['k_' + k].checked) } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }
+  })
   el.querySelector('[data-acqform]')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.saveSettings({ acqAuto: new FormData(e.target).get('acq') }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   el.querySelector('[data-amform]')?.addEventListener('submit', async e => { e.preventDefault(); const fd = new FormData(e.target); try { await S.saveSettings({ mailAuto: { on: fd.get('on') === 'on', lang: fd.get('lang') === 'es' ? 'es' : 'en' } }); toast(t('s.saved')) } catch (err) { toast(err.message) } })
   fetch('/api/research').then(r => r.json()).then(j => { const a = el.querySelector('[data-amready]'); if (a) { a.textContent = j.mail ? t('pay.st_live') : t('pay.st_off'); a.className = 'r pill ' + (j.mail ? 'ok' : 'warn') } }).catch(() => {})

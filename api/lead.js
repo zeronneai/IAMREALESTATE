@@ -68,7 +68,8 @@ export default async function handler(req, res) {
   try {
     const host = req.headers['x-forwarded-host'] || req.headers.host
     const brief = [`- ${name} just filled the ${LABEL[type].toLowerCase()} form on the website.`, phone && `- Phone: ${phone.replace(/^\+1/, '').split('').join(' ')}.`, ...details.slice(0, 6).map(d => `- ${d}.`), texted ? '- We already texted them a thank-you.' : '- They did not get a text yet.', '- It is in the portal, under Contacts and Conversations.'].filter(Boolean).join('\n')
-    await alertTeam({ db, host, orgId: org.id, peer, reason: `New website lead: ${LABEL[type].toLowerCase()}.`, brief })
+    const sms = `New website lead: ${name}${phone ? ' ' + phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : ''}, ${LABEL[type].toLowerCase()}${details[0] ? ' (' + details.slice(0, 2).join(', ') + ')' : ''}. It is in Contacts.`
+    await alertTeam({ db, host, orgId: org.id, peer, reason: `New website lead: ${LABEL[type].toLowerCase()}.`, brief, kind: 'leads', sms })
   } catch { /* alerts are best effort */ }
 
   return res.status(200).json({ ok: true, id: person?.id || null, texted })

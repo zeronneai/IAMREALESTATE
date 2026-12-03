@@ -1,6 +1,6 @@
 // Twilio webhook. Set it on each company number: "A message comes in" -> POST https://<portal>/api/outreach/inbound
 // Also receives delivery status updates (?status=1). Replies land in Conversations; STOP opts the number out.
-import { alertText } from '../_lib/calls.js'
+import { alertText, jarvisTeamNumbers, jarvisText } from '../_lib/calls.js'
 import { pushOrg } from '../_lib/push.js'
 import { e164, STOP_WORDS, START_WORDS, sb, twilioValid, stopOnReply } from '../_lib/outreach.js'
 import { smsAgentReply, xmlEscape } from '../_lib/smsagent.js'
@@ -40,7 +40,8 @@ export default async function handler(req, res) {
     if (ap) await db.rest(`appointments?id=eq.${ap.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed' }) })
   }
   // Anything else: the AI text agent answers if the company turned it on (and no person is handling this chat).
-  else if (text && orgRow.active !== false) {
+  // Never to the team's own cells (someone replying to a Jarvis text).
+  else if (text && orgRow.active !== false && !(await jarvisTeamNumbers(db, org).catch(() => ({ to: [] }))).to.includes(from)) {
     const opted = await (await db.rest(`opt_outs?org_id=eq.${org}&channel=eq.sms&peer=eq.${encodeURIComponent(from)}&select=peer`)).json().catch(() => [])
     if (!opted?.length) {
       const r = await smsAgentReply({ org: orgRow, peer: from, text }).catch(e => { console.error('sms agent', e.message); return null })
@@ -49,6 +50,12 @@ export default async function handler(req, res) {
         const host = req.headers['x-forwarded-host'] || req.headers.host
         const addr = last?.parcel_id ? (await (await db.rest(`parcels?id=eq.${last.parcel_id}&select=address`)).json().catch(() => []))?.[0]?.address : null
         await alertText({ db, host, orgId: org, peer: from, text, reply: r.reply, who: r.person?.name, address: addr, asked: r.handoff && !r.hot }).catch(e => console.error('jarvis text alert', e.message))
+      }
+      // A new conversation (nothing from this number in 12 hours): Jarvis texts the team so nobody misses it.
+      else if (r) {
+        const since = new Date(Date.now() - 12 * 3600e3).toISOString()
+        const prev = await (await db.rest(`messages?org_id=eq.${org}&peer=eq.${encodeURIComponent(from)}&direction=eq.in&created_at=lt.${encodeURIComponent(new Date(Date.now() - 5000).toISOString())}&created_at=gt.${encodeURIComponent(since)}&select=id&limit=1`)).json().catch(() => [])
+        if (!prev?.length) await jarvisText({ db, orgId: org, kind: 'texts', text: `New text from ${r.person?.name || from.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')}: "${text.slice(0, 140)}". Ava answered${r.reply ? ': "' + String(r.reply).slice(0, 120) + '"' : ''}.` }).catch(() => 0)
       }
       if (r?.reply) {
         await db.rest('messages', { method: 'POST', body: JSON.stringify({ org_id: org, parcel_id: last?.parcel_id || null, channel: 'sms', direction: 'out', peer: from, body: r.reply, status: intl ? 'agent_test' : 'agent', read: true }) })

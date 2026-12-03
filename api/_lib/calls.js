@@ -128,18 +128,22 @@ export async function finishCall({ db, host, call, p }) {
   if (call.source === 'phone' && call.data?.answered) done.reviewed = true
   await db.rest(`voice_calls?id=eq.${call.id}`, { method: 'PATCH', body: JSON.stringify(done) })
   if (call.source === 'phone' && talked) await pushOrg(db, call.org_id, 'leads', { title: `${data?.interest === 'hot' ? '🔥 ' : ''}Call from ${data?.name || call.phone || 'a caller'}`, body: done.summary || data?.summary || '', url: '/portal/#/voice' }).catch(() => 0)
-  if (call.source === 'phone' && data && (data.interest === 'hot' || data.wants_human) && !data.do_not_contact) await alertCall({ db, host, call, data }).catch(e => console.error('jarvis alert', e.message))
+  const hotCall = call.source === 'phone' && data && (data.interest === 'hot' || data.wants_human) && !data.do_not_contact
+  if (call.source === 'phone' && talked && !call.data?.answered && !hotCall) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `Ava took a call from ${data?.name || fmt(call.phone) || 'a caller'}${data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary || data?.summary || 'no summary'} Details in the portal.` }).catch(() => 0)
+  if (hotCall) await alertCall({ db, host, call, data }).catch(e => console.error('jarvis alert', e.message))
 }
 
 // Jarvis calls the team members who turned on Jarvis calls (8 am to 9 pm El Paso time).
 // Once per person who reached out every 3 hours, so a long chat does not ring the team again and again.
-export async function alertTeam({ db, host, orgId, peer, reason, brief }) {
-  const h = localHour(); if (h < 8 || h >= 21) return 0
+export async function alertTeam({ db, host, orgId, peer, reason, brief, kind = 'hot', sms = null }) {
+  // Once every 3 hours per person (texts and calls alike), so a long hot chat does not flood the team.
   if (peer) {
     const since = new Date(Date.now() - 3 * 3600e3).toISOString()
     const recent = await (await db.rest(`voice_calls?org_id=eq.${orgId}&source=eq.jarvis&data->>peer=eq.${encodeURIComponent(peer)}&started_at=gt.${encodeURIComponent(since)}&select=id&limit=1`)).json().catch(() => [])
     if (Array.isArray(recent) && recent.length) return 0
   }
+  if (sms) await jarvisText({ db, orgId, kind, text: sms }).catch(() => 0)
+  const h = localHour(); if (h < 8 || h >= 21) return 0
   const team = await (await db.rest(`team_members?org_id=eq.${orgId}&jarvis_call=is.true&phone=not.is.null&role=in.(admin,agent)&select=full_name,email,phone,call_lang`)).json().catch(() => [])
   let n = 0
   for (const m of (Array.isArray(team) ? team : []).slice(0, 3)) {
@@ -148,18 +152,47 @@ export async function alertTeam({ db, host, orgId, peer, reason, brief }) {
   }
   return n
 }
+// Jarvis by text: short alerts to the team's cells from the company number (new leads, hot texts, calls, late payments,
+// the morning summary). Who gets them: Settings > Jarvis by text; if nobody is set, the "transfer to" cell (Robert).
+// 7 am to 10 pm only; outside those hours the push notification and the bell still have it.
+export async function jarvisTeamNumbers(db, orgId) {
+  const cfg = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.jarvisTexts&select=value`)).json().catch(() => []))?.[0]?.value || {}
+  let to = (Array.isArray(cfg.to) ? cfg.to : String(cfg.to || '').split(/[,;\n]/)).map(e164).filter(Boolean)
+  if (!to.length) {
+    const va = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {}
+    const tr = e164(va.transfer); if (tr) to = [tr]
+  }
+  return { cfg, to: [...new Set(to)] }
+}
+export async function jarvisText({ db, orgId, kind, text }) {
+  const h = localHour(); if (h < 7 || h >= 22) return 0
+  const { cfg, to } = await jarvisTeamNumbers(db, orgId)
+  if (cfg.on === false || !to.length) return 0
+  if (Array.isArray(cfg.kinds) && !cfg.kinds.includes(kind)) return 0
+  const org = (await (await db.rest(`orgs?id=eq.${orgId}&select=sms_number`)).json().catch(() => []))?.[0]
+  if (!org?.sms_number) return 0
+  const body = `Jarvis: ${String(text).replace(/\s+/g, ' ').trim()}`.slice(0, 600)
+  const { sendSms } = await import('./outreach.js')
+  let n = 0
+  for (const num of to.slice(0, 5)) { const r = await sendSms({ from: org.sms_number, to: num, body }).catch(() => null); if (r?.ok) n++ }
+  return n
+}
+
 const spell = v => String(v || '').replace(/^\+1/, '').split('').join(' ')
+const fmt = p => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')
 
 async function alertCall({ db, host, call, data }) {
   const who = data.name || 'A caller'
   const brief = [`- ${who} just called the company line${call.phone ? ' from ' + spell(call.phone) : ''}.`, data.property_address && `- Property: ${data.property_address}.`, data.motivation && `- Why: ${data.motivation}.`, data.timeline && `- Timeline: ${data.timeline}.`, data.best_time && `- Best time to call back: ${data.best_time}.`, data.wants_human && '- They asked to talk to a person.', data.next_step && `- Next step: ${data.next_step}`, '- The full call is in the portal, under Conversations and AI calls.'].filter(Boolean).join('\n')
-  return alertTeam({ db, host, orgId: call.org_id, peer: call.phone, reason: data.wants_human ? 'A caller asked to talk to a person.' : 'A hot lead just called the company line.', brief })
+  const sms = `${data.interest === 'hot' ? '🔥 Hot call' : 'Call'} from ${who}${call.phone ? ' ' + fmt(call.phone) : ''}${data.property_address ? ', ' + data.property_address : ''}. ${data.wants_human ? 'Wants to talk to a person. ' : ''}${data.summary || data.next_step || ''} Details in the portal.`
+  return alertTeam({ db, host, orgId: call.org_id, peer: call.phone, reason: data.wants_human ? 'A caller asked to talk to a person.' : 'A hot lead just called the company line.', brief, kind: 'calls', sms })
 }
 
 // A text that matters (the AI marked it hot, or the person asked for someone from the team): Jarvis calls the team.
 export async function alertText({ db, host, orgId, peer, text, reply, who, address, asked }) {
   const brief = [`- ${who || 'Someone'} just texted the company number${peer ? ' from ' + spell(peer) : ''}${address ? ', about ' + address : ''}.`, `- They wrote: ${String(text).slice(0, 300)}`, reply && `- The AI answered: ${String(reply).slice(0, 300)}`, asked && '- They want someone from the team to reach out.', '- The whole chat is in the portal, under Conversations.'].filter(Boolean).join('\n')
-  return alertTeam({ db, host, orgId, peer, reason: asked ? 'Someone who texted wants to talk to the team.' : 'A hot lead just texted the company number.', brief })
+  const sms = `${asked ? 'Wants to talk to the team' : '🔥 Hot text'}: ${who || 'someone'} ${peer ? fmt(peer) : ''}${address ? ' about ' + address : ''} wrote "${String(text).slice(0, 140)}". Reply to them from the portal, Conversations.`
+  return alertTeam({ db, host, orgId, peer, reason: asked ? 'Someone who texted wants to talk to the team.' : 'A hot lead just texted the company number.', brief, kind: 'texts', sms })
 }
 
 // The opening line of an incoming call (from the greeting in the settings).

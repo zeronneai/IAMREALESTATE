@@ -2,7 +2,7 @@
 // only when something urgent needs them: auctions in 3 days or less for homes they are working, appointments today,
 // texts waiting for an answer, and hot calls from the AI agent not reviewed yet. Nothing urgent, no call.
 import { sb } from '../_lib/outreach.js'
-import { placeCall, TZ } from '../_lib/calls.js'
+import { placeCall, TZ, jarvisText } from '../_lib/calls.js'
 import { applies, dueOn, monthOf } from '../_lib/pay.js'
 import { pushOrg } from '../_lib/push.js'
 export const config = { maxDuration: 60 }
@@ -53,6 +53,7 @@ export default async function handler(req, res) {
     const items = await urgentItems(db, o.id)
     if (!items.length) continue
     out.orgs++
+    await jarvisText({ db, orgId: o.id, kind: 'summary', text: `Good morning! Today: ${items.slice(0, 4).join(' ')}` }).catch(() => 0)
     await pushOrg(db, o.id, 'jarvis', { title: `Jarvis: ${items.length} ${items.length === 1 ? 'thing needs' : 'things need'} you today`, body: items.slice(0, 3).join(' '), url: '/portal/#/dashboard' }).catch(() => 0)
     const team = await (await db.rest(`team_members?org_id=eq.${o.id}&jarvis_call=is.true&phone=not.is.null&role=in.(admin,agent)&select=user_id,full_name,email,phone,call_lang`)).json().catch(() => [])
     for (const m of Array.isArray(team) ? team : []) {
