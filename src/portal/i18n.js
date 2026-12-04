@@ -2,7 +2,7 @@
 const D = {
   'nav.dashboard': ['Dashboard', 'Tablero'],
   'nav.foreclosures': ['Foreclosures', 'Remates'],
-  'nav.properties': ['Properties', 'Propiedades'],
+  'nav.properties': ['Foreclosures & Properties', 'Remates y propiedades'],
   'nav.lists': ['Batch leads', 'Leads en lote'],
   'nav.cartera': ['Portfolio & Finance', 'Cartera y Finanzas'],
   'cart.t_board': ['Payments board', 'Tablero de cobros'],
