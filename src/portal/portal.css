@@ -1216,3 +1216,5 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .jf-new { border-color: var(--gold, #d4a843) !important; box-shadow: 0 0 0 2px rgba(212,168,67,.25); }
 .pl-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 36px; }
 .pl2-row { grid-template-columns: minmax(0,.7fr) minmax(0,1.6fr) 36px; }
+.jt-row .jt-c { padding-top: 6px; border-top: 1px dashed var(--line); align-items: center; }
+.jt-row .jt-c b { font-size: 12.5px; }

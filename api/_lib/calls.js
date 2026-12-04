@@ -165,9 +165,13 @@ export async function alertTeam({ db, host, orgId, peer, reason, brief, kind = '
   }
   if (sms) await jarvisText({ db, orgId, kind, text: sms }).catch(() => 0)
   const h = localHour(); if (h < 8 || h >= 21) return 0
-  const team = await (await db.rest(`team_members?org_id=eq.${orgId}&jarvis_call=is.true&phone=not.is.null&role=in.(admin,agent)&select=full_name,email,phone,call_lang`)).json().catch(() => [])
+  const team0 = await (await db.rest(`team_members?org_id=eq.${orgId}&jarvis_call=is.true&phone=not.is.null&role=in.(admin,agent)&select=full_name,email,phone,call_lang`)).json().catch(() => [])
+  // Plus the people in "Jarvis by text" who asked for calls about urgent leads (Ava passed a call, a hot text...).
+  const { cfg: jc, people } = await jarvisPeople(db, orgId)
+  const team = [...(Array.isArray(team0) ? team0 : []).map(m => ({ ...m, phone: e164(m.phone) }))]
+  if (jc.on !== false) for (const p of people) if (p.calls.includes('leads') && !team.some(m => m.phone === p.phone)) team.push({ full_name: p.name, phone: p.phone, call_lang: p.lang })
   let n = 0
-  for (const m of (Array.isArray(team) ? team : []).slice(0, 3)) {
+  for (const m of team.filter(m => m.phone).slice(0, 4)) {
     const r = await placeCall({ db, host, orgId, to: m.phone, source: 'jarvis', lang: m.call_lang === 'es' ? 'es' : 'en', data: { name: m.full_name || m.email, reason, brief, peer: peer || null } })
     if (r.ok) n++
   }
@@ -177,20 +181,21 @@ export async function alertTeam({ db, host, orgId, peer, reason, brief, kind = '
 // the morning summary). Who gets them: Settings > Jarvis by text; if nobody is set, the "transfer to" cell (Robert).
 // 7 am to 10 pm only; outside those hours the push notification and the bell still have it.
 // Who Jarvis texts, and about what. Settings "jarvisTexts":
-//   people: [{ name, phone, kinds: ['leads','calls','texts','payments','summary'], call: true|false }]  (each person their own topics;
-//            call = Jarvis also calls them for payments that are late or due today)
+//   people: [{ name, phone, kinds: ['leads','calls','texts','payments','summary'], calls: ['leads','payments'] }]
+//            kinds = what Jarvis texts them about; calls = what Jarvis also CALLS them about
+//            (leads: Ava passed a call or a hot lead; payments: late or due today). Old "call: true" = payments.
 //   Older format { to: [...], kinds: [...] } still works. With nothing set: the "Transfer to" cell, every topic.
 export async function jarvisPeople(db, orgId) {
   const cfg = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.jarvisTexts&select=value`)).json().catch(() => []))?.[0]?.value || {}
   const ALL = ['leads', 'calls', 'texts', 'payments', 'summary']
-  let people = (Array.isArray(cfg.people) ? cfg.people : []).map(p => ({ name: String(p.name || '').slice(0, 60), phone: e164(p.phone), kinds: Array.isArray(p.kinds) ? p.kinds : ALL, call: !!p.call, lang: p.lang === 'es' ? 'es' : 'en' })).filter(p => p.phone)
+  let people = (Array.isArray(cfg.people) ? cfg.people : []).map(p => ({ name: String(p.name || '').slice(0, 60), phone: e164(p.phone), kinds: Array.isArray(p.kinds) ? p.kinds : ALL, calls: Array.isArray(p.calls) ? p.calls : p.call ? ['payments'] : [], lang: p.lang === 'es' ? 'es' : 'en' })).filter(p => p.phone)
   if (!people.length) {
     let to = (Array.isArray(cfg.to) ? cfg.to : String(cfg.to || '').split(/[,;\n]/)).map(e164).filter(Boolean)
     if (!to.length) {
       const va = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {}
       const tr = e164(va.transfer); if (tr) to = [tr]
     }
-    people = [...new Set(to)].map(phone => ({ name: '', phone, kinds: Array.isArray(cfg.kinds) ? cfg.kinds : ALL, call: false, lang: 'en' }))
+    people = [...new Set(to)].map(phone => ({ name: '', phone, kinds: Array.isArray(cfg.kinds) ? cfg.kinds : ALL, calls: [], lang: 'en' }))
   }
   return { cfg, people }
 }
@@ -219,7 +224,7 @@ export async function jarvisCallPeople({ db, host, orgId, kind, reason, brief })
   const { cfg, people } = await jarvisPeople(db, orgId)
   if (cfg.on === false) return 0
   let n = 0
-  for (const p of people.filter(x => x.call && x.kinds.includes(kind)).slice(0, 3)) {
+  for (const p of people.filter(x => x.calls.includes(kind)).slice(0, 3)) {
     const r = await placeCall({ db, host, orgId, to: p.phone, source: 'jarvis', lang: p.lang, data: { name: p.name || 'there', reason, brief } }).catch(() => null)
     if (r?.ok) n++
   }

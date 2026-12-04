@@ -84,6 +84,7 @@ export default async function handler(req, res) {
     if (!obId) { console.error('web payment obligation', ins.status); return res.status(500).end() }
     const r = await savePay(db, 'payments', { org_id: md.org_id, obligation_id: obId, period: today.slice(0, 8) + '01', due_date: today, amount_due: got, amount_paid: got, paid_on: today, method: ev.type === 'checkout.session.async_payment_succeeded' ? 'Stripe (bank)' : 'Stripe (card)', reference: String(s.payment_intent || s.id).slice(0, 200), status: 'paid', notes: `Website payment · ${md.ref || ''}`.slice(0, 500), stripe_ref: s.id })
     if (!r.ok) { console.error('web payment save', r.status); return res.status(500).end() }
+    await webPaymentNews(db, md.org_id, { got, name: md.name || s.customer_details?.name || '', ref: md.ref || '', address: md.address || '' }).catch(e => console.error('web payment news', e.message))
     return res.status(200).json({ ok: true, web: true })
   }
   if (!md.obligation_id || !md.period) return res.status(200).json({ ok: true, skipped: 'no_obligation' })
@@ -91,4 +92,27 @@ export default async function handler(req, res) {
     const r = await recordPaid(db, { obligationId: md.obligation_id, period: md.period, due: md.due, cents: s.amount_total, ref: s.id, payId: s.payment_intent || s.id, bank: ev.type === 'checkout.session.async_payment_succeeded', email: s.customer_details?.email })
     res.status(200).json({ ok: true, result: r })
   } catch { res.status(500).end() }
+}
+
+// Jarvis tells the people who follow payments (Angie) that a website payment came in and what it most likely belongs
+// to (reference words, house number and amount), so they only confirm it in Cartera.
+async function webPaymentNews(db, orgId, { got, name, ref, address }) {
+  const obs = await (await db.rest(`obligations?org_id=eq.${orgId}&direction=eq.in&active=is.true&select=id,party,label,amount,inventory_id,kind`)).json().catch(() => [])
+  const homes = await (await db.rest(`inventory?org_id=eq.${orgId}&select=id,address`)).json().catch(() => [])
+  const addr = new Map((Array.isArray(homes) ? homes : []).map(h => [h.id, h.address || '']))
+  const words = [...new Set(`${ref} ${name} ${address}`.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 || /^\d+$/.test(w)))]
+  const scored = (Array.isArray(obs) ? obs : []).filter(o => !/^Web payment:/.test(o.label || '')).map(o => {
+    const hay = `${addr.get(o.inventory_id) || ''} ${o.party || ''} ${o.label || ''} ${o.kind}`.toLowerCase().split(/[^a-z0-9]+/)
+    let sc = words.reduce((a, w) => a + (hay.includes(w) ? (/^\d+$/.test(w) ? 2 : 1) : 0), 0)
+    if (Math.round(+o.amount * 100) === Math.round(got * 100)) sc += 3
+    return [o, sc]
+  }).sort((a, b) => b[1] - a[1])
+  const best = scored.length && scored[0][1] >= 3 && (!scored[1] || scored[0][1] > scored[1][1]) ? scored[0][0] : null
+  const money = v => '$' + (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const what = best ? `${best.kind === 'rent' ? 'rent' : best.label || best.kind} of ${addr.get(best.inventory_id) || 'the company'}${best.party ? ' (' + best.party + ')' : ''}` : null
+  const text = `Website payment received: ${money(got)} from ${name || 'someone'}${ref ? ', reference "' + ref.slice(0, 60) + '"' : ''}. ${what ? 'Looks like the ' + what + '. Confirm it in Cartera > To collect with one click.' : 'I could not tell what it is for. Apply it in Cartera > To collect.'}`
+  const { jarvisText } = await import('../_lib/calls.js')
+  await jarvisText({ db, orgId, kind: 'payments', text })
+  const { pushOrg } = await import('../_lib/push.js')
+  await pushOrg(db, orgId, 'payments', { title: `Payment received ${money(got)}`, body: what ? `Looks like the ${what}. Tap to confirm.` : 'Tap to apply it.', url: '/portal/#/cartera' }).catch(() => 0)
 }

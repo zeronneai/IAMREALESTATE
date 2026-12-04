@@ -184,6 +184,7 @@ let finTab = 'out'
 export function financeView(el) {
   const cur = S.monthStart(), prev = shiftMonth(cur, -1), next = shiftMonth(cur, 1)
   const all = [...S.periodItems(prev), ...S.periodItems(cur), ...S.periodItems(next)].filter(i => i.ob.dir === finTab)
+  const pendingIn = finTab === 'in' ? all.filter(i => !S.isWebPayment(i.ob) && (!i.pay || i.pay.status === 'partial')) : []
   const td = new Date().toISOString().slice(0, 10), wk = new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10), mo = new Date(Date.now() + 31 * 86400e3).toISOString().slice(0, 10)
   const open = all.filter(i => !i.pay && i.status !== 'autopay')
   const groups = [
@@ -198,7 +199,7 @@ export function financeView(el) {
       <div class="fin-what"><b>${esc(what(i))}${i.ob.stripeAutopay ? ' 🔁' : ''}</b><small>${i.ob.stripeLastError ? `<span class="neg">${esc(t('pay.auto_fail'))}: ${esc(i.ob.stripeLastError.replace(/^\d{4}-\d\d-\d\d:\s*/, ''))}</span> · ` : ''}${esc(i.inv?.address || t('pf.company_bill'))}${i.ob.account ? ' · ' + esc(i.ob.account) : ''}${i.pay?.reference ? ' · #' + esc(i.pay.reference) : ''}${i.pay?.paidOn ? ' · ' + esc(t('pf.paid_on')) + ' ' + esc(date(i.pay.paidOn)) : ''}</small></div>
       <b class="fin-amt">${money(i.pay?.paid || i.amount)}</b>
       ${finTab === 'out' ? (linkFor(i.ob) ? `${i.pay ? '' : `<a class="btn sm gold" href="${esc(linkFor(i.ob))}" target="_blank" rel="noopener noreferrer" data-paylink>${esc(t('fin.pay'))} ↗</a>`}<button class="btn sm ghost" data-setlink title="${esc(t('fin.link_edit'))}">🔗</button>` : `<button class="btn sm ghost" data-setlink title="${esc(t('fin.link_add'))}">🔗</button>`) : ''}
-      ${finTab === 'in' && i.pay && S.isWebPayment(i.ob) ? `<button class="btn sm gold" data-apply>${esc(t('pay.apply'))}</button>` : ''}${i.pay ? `<button class="btn sm ghost" data-k2>${esc(t('seq.edit'))}</button>` : `<button class="btn sm gold" data-k2>${esc(finTab === 'in' ? t('pf.mark_received') : t('pf.mark_paid'))}</button>`}
+      ${finTab === 'in' && i.pay && S.isWebPayment(i.ob) ? (() => { const m = bestMatch(i, pendingIn); return m ? `<span class="pill ok" title="${esc(applyLabel(m))}">⭐ ${esc(t('pay.suggested'))}: ${esc(m.inv?.address || what(m))}</span><button class="btn sm gold" data-confirm="${esc(m.ob.id + '|' + m.period)}">${esc(t('pay.confirm'))}</button><button class="btn sm ghost" data-apply>${esc(t('pay.other'))}</button>` : `<button class="btn sm gold" data-apply>${esc(t('pay.apply'))}</button>` })() : ''}${i.pay ? `<button class="btn sm ghost" data-k2>${esc(t('seq.edit'))}</button>` : `<button class="btn sm gold" data-k2>${esc(finTab === 'in' ? t('pf.mark_received') : t('pf.mark_paid'))}</button>`}
     </div>`
   el.innerHTML = `
   <div class="pf-month fade-in"><div class="seg-mini"><button data-tab="out" class="${finTab === 'out' ? 'on' : ''}">${esc(t('fin.to_pay'))}</button><button data-tab="in" class="${finTab === 'in' ? 'on' : ''}">${esc(t('fin.to_collect'))}</button></div>
@@ -211,10 +212,17 @@ export function financeView(el) {
   </div>
   ${groups.map(([g, l]) => l.length ? `<div class="card fade-in fin-group"><h3>${esc(t(g === 'done' && finTab === 'in' ? 'fin.g_done_in' : 'fin.g_' + g))} <span class="muted" style="font-weight:500">· ${l.length}</span></h3>${l.map(row).join('')}</div>` : '').join('') || `<div class="card"><p class="muted">${esc(t('fin.empty'))}</p></div>`}`
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { finTab = b.dataset.tab; financeView(el) })
+  el.querySelectorAll('[data-confirm]').forEach(b => b.onclick = async e => {
+    e.stopPropagation(); b.disabled = true
+    const [obId, per] = b.closest('[data-k]').dataset.k.split('|'), src = all.find(i => i.ob.id === obId && i.period === per)
+    const [tid, tper] = b.dataset.confirm.split('|'), target = pendingIn.find(i => i.ob.id === tid && i.period === tper)
+    if (!src || !target) { b.disabled = false; return }
+    try { await S.applyWebPayment(src, target); toast(t('pay.applied')); financeView(el) } catch (err) { toast(err.message); b.disabled = false }
+  })
   el.querySelectorAll('[data-apply]').forEach(b => b.onclick = e => {
     e.stopPropagation()
     const [obId, per] = b.closest('[data-k]').dataset.k.split('|'), src = all.find(i => i.ob.id === obId && i.period === per)
-    if (src) applyModal(src, all.filter(i => i.ob.dir === 'in' && !S.isWebPayment(i.ob) && (!i.pay || i.pay.status === 'partial')), () => financeView(el))
+    if (src) applyModal(src, pendingIn, () => financeView(el))
   })
   el.querySelector('[data-rr]')?.addEventListener('click', () => rentRediModal(() => financeView(el)))
   el.querySelector('[data-qc]')?.addEventListener('click', () => quickChargeModal(() => financeView(el)))
@@ -377,19 +385,35 @@ function quickChargeModal(done) {
   })
 }
 
+// Which pending item a website payment most likely belongs to: words of the reference and payer name found in the
+// address, tenant or concept (house numbers count double), plus the amount matching what is owed.
+const applyLabel = i => `${what(i)} · ${i.inv?.address || t('pf.company_bill')} · ${new Date(i.due + 'T12:00:00').toLocaleDateString(getLang() === 'es' ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric' })} · ${money(i.amount - (+i.pay?.paid || 0))}`
+export function matchScore(src, i) {
+  const ref = src.ob.label.replace(/^Web payment:\s*/, '') + ' ' + (src.ob.party || '') + ' ' + (src.ob.notes || '')
+  const words = [...new Set(ref.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 || /^\d+$/.test(w)))]
+  const hay = `${i.inv?.address || ''} ${i.ob.party || ''} ${i.ob.label || ''} ${what(i)}`.toLowerCase()
+  let sc = words.reduce((a, w) => a + (hay.split(/[^a-z0-9]+/).includes(w) ? (/^\d+$/.test(w) ? 2 : 1) : 0), 0)
+  const owed = Math.round(((+i.amount || 0) - (+i.pay?.paid || 0)) * 100), got = Math.round((+src.pay?.paid || 0) * 100)
+  if (owed && got === owed) sc += 3; else if (owed && got && Math.abs(got - owed) <= owed * 0.1) sc += 1
+  return sc
+}
+export function bestMatch(src, pending) {
+  const r = pending.map(i => [i, matchScore(src, i)]).sort((a, b) => b[1] - a[1])
+  return r.length && r[0][1] >= 3 && (!r[1] || r[0][1] > r[1][1]) ? r[0][0] : null
+}
+
 // Apply a website payment to something pending (rent, wrap, deposit of a given home).
 function applyModal(src, pending, done) {
-  const label = i => `${what(i)} · ${i.inv?.address || t('pf.company_bill')} · ${new Date(i.due + 'T12:00:00').toLocaleDateString(getLang() === 'es' ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric' })} · ${money(i.amount - (+i.pay?.paid || 0))}`
+  const label = applyLabel
   const ref = src.ob.label.replace(/^Web payment:\s*/, '')
-  const words = (ref + ' ' + (src.ob.party || '')).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2)
-  const score = i => words.filter(w => (label(i) + ' ' + i.ob.party).toLowerCase().includes(w)).length
+  const score = i => matchScore(src, i)
   const list = [...pending].sort((a, b) => score(b) - score(a) || a.due.localeCompare(b.due))
   modal(`<h3>${esc(t('pay.apply'))}</h3><p class="muted">${esc(money(src.pay.paid))} · ${esc(src.ob.party || '')} · ${esc(t('pay.apply_ref'))}: <b>${esc(ref)}</b></p>
     <input data-q placeholder="${esc(t('pay.apply_search'))}" style="width:100%;margin:6px 0">
     <div data-list style="max-height:340px;overflow:auto;display:grid;gap:6px"></div>
     <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-close>${esc(t('cancel'))}</button></div>`, (box, close) => {
     const paint = q => { const l = list.filter(i => !q || (label(i) + ' ' + i.ob.party).toLowerCase().includes(q.toLowerCase())).slice(0, 60)
-      box.querySelector('[data-list]').innerHTML = l.map((i, n) => `<button type="button" class="btn ghost" style="justify-content:flex-start;text-align:left" data-n="${list.indexOf(i)}">${esc(label(i))}${i.ob.party ? ' · ' + esc(i.ob.party) : ''}</button>`).join('') || `<p class="muted">${esc(t('fin.empty'))}</p>`
+      box.querySelector('[data-list]').innerHTML = l.map((i, n) => `<button type="button" class="btn ghost" style="justify-content:flex-start;text-align:left" data-n="${list.indexOf(i)}">${!q && n === 0 && bestMatch(src, list) === i ? '⭐ ' + esc(t('pay.suggested')) + ': ' : ''}${esc(label(i))}${i.ob.party ? ' · ' + esc(i.ob.party) : ''}</button>`).join('') || `<p class="muted">${esc(t('fin.empty'))}</p>`
       box.querySelectorAll('[data-n]').forEach(b => b.onclick = async () => { b.disabled = true; try { await S.applyWebPayment(src, list[+b.dataset.n]); toast(t('pay.applied')); close(); done?.() } catch (err) { toast(err.message); b.disabled = false } }) }
     box.querySelector('[data-q]').oninput = e => paint(e.target.value.trim()); paint('')
   })

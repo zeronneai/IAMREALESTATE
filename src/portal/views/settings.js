@@ -60,13 +60,15 @@ export async function settingsView(el) {
         // Each person gets only their topics. Nothing saved yet: the team's cells as a suggestion (press Save).
         const saved = Array.isArray(jt.people) && jt.people.length
         const ppl = saved ? jt.people : [
-          { name: 'Robert', phone: '(915) 259-7083', kinds: ['leads', 'calls', 'texts', 'summary'], call: false, lang: 'en' },
-          { name: 'Angie', phone: '(915) 352-5047', kinds: ['payments', 'summary'], call: true, lang: 'en' },
-          { name: 'Hugo', phone: '(915) 309-2311', kinds: ['leads', 'calls', 'texts'], call: false, lang: 'en' }]
+          { name: 'Hugo (owner)', phone: '(915) 309-2311', kinds: K, calls: ['leads'], lang: 'en' },
+          { name: 'Robert', phone: '(915) 259-7083', kinds: K, calls: ['leads'], lang: 'en' },
+          { name: 'Angie (finance)', phone: '(915) 352-5047', kinds: ['payments'], calls: ['payments'], lang: 'en' }]
+        const callsOf = p => Array.isArray(p.calls) ? p.calls : p.call ? ['payments'] : []
         const row = (p, i) => `<div class="jt-row" data-i="${i}">
             <input name="n" value="${esc(p.name || '')}" placeholder="${esc(t('jt.name'))}"><input name="p" type="tel" value="${esc(p.phone || '')}" placeholder="(915) 555-0123">
             <select name="l"><option value="en" ${p.lang !== 'es' ? 'selected' : ''}>EN</option><option value="es" ${p.lang === 'es' ? 'selected' : ''}>ES</option></select><button type="button" class="btn sm ghost" data-jtdel title="Remove">✕</button>
-            <div class="jt-k">${K.map(k => `<label class="chk"><input type="checkbox" name="k_${k}" ${(p.kinds || K).includes(k) ? 'checked' : ''}> ${esc(t('jt.s_' + k))}</label>`).join('')}<label class="chk" title="${esc(t('jt.call_tip'))}"><input type="checkbox" name="c" ${p.call ? 'checked' : ''}> 📞 ${esc(t('jt.call'))}</label></div></div>`
+            <div class="jt-k">${K.map(k => `<label class="chk"><input type="checkbox" name="k_${k}" ${(p.kinds || K).includes(k) ? 'checked' : ''}> ${esc(t('jt.s_' + k))}</label>`).join('')}</div>
+            <div class="jt-k jt-c"><b>📞 ${esc(t('jt.calls'))}</b>${['leads', 'payments'].map(k => `<label class="chk" title="${esc(t('jt.c_' + k + '_tip'))}"><input type="checkbox" name="c_${k}" ${callsOf(p).includes(k) ? 'checked' : ''}> ${esc(t('jt.c_' + k))}</label>`).join('')}</div></div>`
         return `<div class="card fade-in"><h3>💬 ${esc(t('jt.title'))}<span class="r pill ${jt.on === false ? '' : 'ok'}">${esc(jt.on === false ? t('pu.st_off') : t('pu.st_on'))}</span></h3><p class="lead">${esc(t('jt.lead2'))}</p>
         ${saved ? '' : `<div class="alert">${esc(t('jt.suggest'))}</div>`}
         <form data-jtform style="display:grid;gap:10px"><div data-jtrows style="display:grid;gap:10px">${ppl.map(row).join('')}</div>
@@ -222,12 +224,12 @@ export async function settingsView(el) {
     jtf.querySelector('[data-jtadd]').onclick = () => {
       const rows = jtf.querySelector('[data-jtrows]'), tpl = rows.querySelector('.jt-row')
       const n = tpl ? tpl.cloneNode(true) : null; if (!n) return
-      n.querySelectorAll('input[name=n],input[name=p]').forEach(i => { i.value = '' }); n.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = c.name !== 'c' }); rows.append(n)
+      n.querySelectorAll('input[name=n],input[name=p]').forEach(i => { i.value = '' }); n.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = c.name.startsWith('k_') }); rows.append(n)
     }
     jtf.addEventListener('submit', async e => {
       e.preventDefault()
       const K = ['leads', 'calls', 'texts', 'payments', 'summary']
-      const people = [...jtf.querySelectorAll('.jt-row')].map(r => ({ name: r.querySelector('[name=n]').value.trim(), phone: r.querySelector('[name=p]').value.replace(/[^\d+]/g, ''), lang: r.querySelector('[name=l]').value, kinds: K.filter(k => r.querySelector(`[name=k_${k}]`).checked), call: r.querySelector('[name=c]').checked }))
+      const people = [...jtf.querySelectorAll('.jt-row')].map(r => ({ name: r.querySelector('[name=n]').value.trim(), phone: r.querySelector('[name=p]').value.replace(/[^\d+]/g, ''), lang: r.querySelector('[name=l]').value, kinds: K.filter(k => r.querySelector(`[name=k_${k}]`).checked), calls: ['leads', 'payments'].filter(k => r.querySelector(`[name=c_${k}]`).checked) }))
         .filter(p => p.phone.replace(/\D/g, '').length >= 10)
       try { await S.saveSettings({ jarvisTexts: { on: jtf.on.checked, people } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }
     })
