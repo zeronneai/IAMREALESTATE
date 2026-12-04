@@ -24,6 +24,7 @@ const D = {
   'pl2.btn': ['Pay links', 'Links de pago'], 'pl2.title': ['Pay links', 'Links de pago'],
   'pl2.lead': ['Write a word and its payment page once. Every bill that has that word (in its name, company or notes) gets a Pay button that opens it. Example: Water → epwater.org. A link set on one bill wins over these.', 'Escribe una palabra y su página de pago una sola vez. Todos los pagos que tengan esa palabra (en el nombre, la empresa o las notas) tendrán un botón Pagar que la abre. Ejemplo: Water → epwater.org. Si un pago tiene su propio link, se usa ese.'],
   'pl2.word': ['Word (Water, Gas...)', 'Palabra (Water, Gas...)'], 'pl2.add': ['Add link', 'Agregar link'],
+  'ls.fc': ['Foreclosures', 'Remates'], 'ls.other': ['Other opportunities', 'Otras oportunidades'], 'ls.all': ['All', 'Todas'],
   'cart.email': ['Email (reminders)', 'Correo (recordatorios)'],
   'cart.paid_online': ['Paid online', 'Pagado en línea'],
   'cart.t_money': ['To pay / To collect', 'Por pagar / Por cobrar'],

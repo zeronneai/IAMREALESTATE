@@ -1218,3 +1218,9 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .pl2-row { grid-template-columns: minmax(0,.7fr) minmax(0,1.6fr) 36px; }
 .jt-row .jt-c { padding-top: 6px; border-top: 1px dashed var(--line); align-items: center; }
 .jt-row .jt-c b { font-size: 12.5px; }
+
+/* Properties: sections in one tab */
+.lead-secs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.lead-secs button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel, transparent); color: inherit; font-weight: 600; cursor: pointer; }
+.lead-secs button b { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgba(212,168,67,.15); color: var(--gold, #d4a843); }
+.lead-secs button.on { border-color: var(--gold, #d4a843); box-shadow: 0 0 0 1px var(--gold, #d4a843) inset; }

@@ -30,7 +30,8 @@ import { routeView } from './views/route.js'
 
 const ROUTES = {
   dashboard: { icon: 'dashboard', render: el => dashboard(el) },
-  foreclosures: { icon: 'foreclosures', render: (el, q) => leads(el, 'foreclosures', q), count: () => S.parcels().filter(p => p.foreclosure && p._d.daysToSale >= 0).length },
+  // Foreclosures now live inside Properties (first section); old links land there.
+  foreclosures: { icon: 'foreclosures', hide: true, render: (el, q) => { const u = new URLSearchParams(q); u.set('sec', 'fc'); location.replace('#/properties?' + u) } },
   properties: { icon: 'properties', render: (el, q) => leads(el, 'properties', q), count: () => S.parcels().length },
   market: { icon: 'map', render: el => marketView(el), still: true },
   drive: { icon: 'route', render: el => driveView(el), still: true },

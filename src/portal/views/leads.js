@@ -1,4 +1,6 @@
-// Foreclosures and Properties share this view; mode decides the default filters and columns.
+// One tab for every property, in sections (no duplicates): Foreclosures (with a sale date), Other opportunities
+// (absentee owners, back taxes, probate, vacant, high equity...) and All. Each home shows its labels and the
+// chips filter by label. The section decides the filters and columns (sale date and lender for foreclosures).
 import { t } from '../i18n.js'
 import * as S from '../store.js'
 import { esc, money, date, table, sortRows, scorePill, statusPill, tagPill, selection, selChanged, thumb, modal, toast, icon } from '../ui.js'
@@ -9,15 +11,21 @@ import { jitter } from './importer.js'
 import * as EP from '../epcad.js'
 
 const state = {
-  foreclosures: { f: { sale: '', zip: '', lender: '', eq: '', vmin: '', vmax: '', years: false, absentee: false, tax: false, score: '', status: '' }, sort: { key: 'sale', dir: 1 }, view: 'table' },
+  foreclosures: { f: { sale: '', tag: '', zip: '', lender: '', eq: '', vmin: '', vmax: '', years: false, absentee: false, tax: false, score: '', status: '' }, sort: { key: 'sale', dir: 1 }, view: 'table' },
+  other: { f: { tag: '', zip: '', eq: '', vmin: '', vmax: '', years: false, absentee: false, tax: false, score: '', status: '' }, sort: { key: 'score', dir: -1 }, view: 'table' },
   properties: { f: { tag: '', zip: '', eq: '', vmin: '', vmax: '', years: false, absentee: false, tax: false, score: '', status: '' }, sort: { key: 'score', dir: -1 }, view: 'table' },
 }
 
-export function leads(el, mode, params = {}) {
+let sec = 'fc' // fc | other | all
+export function leads(el, mode0, params = {}) {
+  if (params.sec && ['fc', 'other', 'all'].includes(params.sec)) sec = params.sec
+  if (mode0 === 'foreclosures') sec = 'fc'
+  const mode = sec === 'fc' ? 'foreclosures' : sec === 'other' ? 'other' : 'properties'
   const st = state[mode]
   if (params.sale) st.f.sale = params.sale
   if (params.tag) st.f.tag = params.tag
-  const all = S.parcels().filter(p => mode === 'foreclosures' ? !!p.foreclosure : true)
+  const P = S.parcels(), nFc = P.filter(p => p.foreclosure).length
+  const all = P.filter(p => mode === 'foreclosures' ? !!p.foreclosure : mode === 'other' ? !p.foreclosure : true)
   const sales = [...new Set(all.filter(p => p.foreclosure).map(p => p.foreclosure.saleDate))].sort()
   const zips = [...new Set(all.map(p => p.zip).filter(Boolean))].sort()
   const lenders = [...new Set(all.map(p => p.foreclosure?.mortgagee).filter(Boolean))].sort()
@@ -48,7 +56,7 @@ export function leads(el, mode, params = {}) {
     ...(mode === 'foreclosures' ? [
       { key: 'sale', label: t('c.sale'), render: p => `<span class="mono">${esc(date(p.foreclosure.saleDate))}</span> ${daysPill(p._d.daysToSale)}` },
       { key: 'lender', label: t('c.lender'), render: p => `<span style="max-width:180px;display:inline-block;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom">${esc(p.foreclosure.mortgagee || '')}</span>` },
-    ] : [{ key: 'tags', label: t('c.tags'), render: p => (p.tags || []).filter(x => x !== 'high_equity').slice(0, 3).map(tagPill).join(' ') }]),
+    ] : [{ key: 'tags', label: t('c.tags'), render: p => [...(p.foreclosure ? ['foreclosure'] : []), ...(p.tags || []).filter(x => x !== 'high_equity' && x !== 'foreclosure')].slice(0, 3).map(tagPill).join(' ') }]),
     { key: 'value', label: t('c.value'), num: true, render: p => money(p.marketValue) + (p.valueEstimated && p.marketValue ? '<small class="dim" title="Est. (sqft)">*</small>' : '') },
     { key: 'balance', label: t('c.balance'), num: true, render: p => money(p._d.mortgageBal) },
     { key: 'equity', label: t('c.equity'), num: true, render: p => `${p._d.equityPct}%<span class="eq-bar"><i style="width:${Math.max(0, Math.min(100, p._d.equityPct))}%;background:${p._d.equityPct < 15 ? 'var(--bad)' : 'var(--ok)'}"></i></span>` },
@@ -58,10 +66,21 @@ export function leads(el, mode, params = {}) {
     { key: 'score', label: t('c.score'), num: true, render: p => scorePill(p._score) },
     { key: 'status', label: t('c.status'), render: p => statusPill(p.status) },
   ]
-  const tb = table({ rows: sorted, cols, sort: st.sort, onSort: k => { st.sort = st.sort.key === k ? { key: k, dir: -st.sort.dir } : { key: k, dir: ['score', 'equity', 'value', 'taxes', 'years'].includes(k) ? -1 : 1 }; leads(el, mode) }, onRow: openDrawer, accent: p => CAT[catOf(p)] })
+  const tb = table({ rows: sorted, cols, sort: st.sort, onSort: k => { st.sort = st.sort.key === k ? { key: k, dir: -st.sort.dir } : { key: k, dir: ['score', 'equity', 'value', 'taxes', 'years'].includes(k) ? -1 : 1 }; leads(el, 'properties') }, onRow: openDrawer, accent: p => CAT[catOf(p)] })
 
   const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`
+  const chipTags = tags.filter(x => mode !== 'foreclosures' || x !== 'foreclosure')
+  const tagN = x => all.filter(p => (p.tags || []).includes(x)).length
   el.innerHTML = `
+  <div class="lead-secs fade-in">
+    <button data-sec="fc" class="${sec === 'fc' ? 'on' : ''}">🔴 ${esc(t('ls.fc'))} <b>${nFc}</b></button>
+    <button data-sec="other" class="${sec === 'other' ? 'on' : ''}">📋 ${esc(t('ls.other'))} <b>${P.length - nFc}</b></button>
+    <button data-sec="all" class="${sec === 'all' ? 'on' : ''}">${esc(t('ls.all'))} <b>${P.length}</b></button>
+  </div>
+  <div class="chips fade-in" style="margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px">
+    <button class="chip ${f.tag ? '' : 'on'}" data-tagc="">${esc(t('f.all'))}</button>
+    ${chipTags.map(x => `<button class="chip ${f.tag === x ? 'on' : ''}" data-tagc="${x}">${esc(t('tag.' + x))} <span class="dim">${tagN(x)}</span></button>`).join('')}
+  </div>
   <div class="card fade-in" style="padding:14px">
     <div class="filters">
       ${mode === 'foreclosures'
@@ -90,11 +109,13 @@ export function leads(el, mode, params = {}) {
   ${st.view === 'table' ? tb.html : '<div class="map big" id="lmap"></div>'}`
 
   if (st.view === 'table') tb.bind(el); else mountMap(el.querySelector('#lmap'), sorted, { onOpen: openDrawer })
-  el.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('change', () => { f[inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value; leads(el, mode) }))
+  el.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('change', () => { f[inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value; leads(el, 'properties') }))
+  el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { sec = b.dataset.sec; leads(el, 'properties') })
+  el.querySelectorAll('[data-tagc]').forEach(b => b.onclick = () => { f.tag = b.dataset.tagc; leads(el, 'properties') })
   el.querySelector('[data-newp]').onclick = () => newProperty(mode)
-  el.querySelector('[data-reset]').onclick = () => { for (const k in f) f[k] = typeof f[k] === 'boolean' ? false : ''; leads(el, mode) }
-  el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.view = b.dataset.v; leads(el, mode) })
-  el.querySelector('[data-selall]').onclick = () => { sorted.forEach(p => selection.add(p.id)); selChanged(); leads(el, mode) }
+  el.querySelector('[data-reset]').onclick = () => { for (const k in f) f[k] = typeof f[k] === 'boolean' ? false : ''; leads(el, 'properties') }
+  el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.view = b.dataset.v; leads(el, 'properties') })
+  el.querySelector('[data-selall]').onclick = () => { sorted.forEach(p => selection.add(p.id)); selChanged(); leads(el, 'properties') }
 }
 
 // Add one property by hand (driving for dollars, a referral, a seller who called, a sign...).
