@@ -81,7 +81,7 @@ function board(el) {
       ${acc.owed > 0 ? `<div class="kb-row neg"><span>${esc(t('cart.balance'))}</span><b>${money(acc.owed)}</b></div>` : ''}
       ${it.pay && it.pay.status !== 'partial' ? `<div class="kb-row ok"><span>${/stripe/i.test(it.pay.method) ? '💳 ' + esc(t('cart.paid_online')) : esc(it.pay.method || t('pf.st_paid'))}</span><span>${esc(when(it.pay))}</span></div>` : ''}
       <div class="kb-row dim"><span>${esc(t('cart.next'))}</span><span>${acc.next ? esc(date(acc.next.due)) : '–'}</span></div>
-      <div class="kb-foot">${pill(it)}${it.ob.stripeAutopay ? '<span title="Autopay">🔁</span>' : ''}${it.ob.partyPhone ? '<span title="Text reminders">📱</span>' : ''}</div>
+      <div class="kb-foot">${pill(it)}${it.ob.stripeAutopay ? '<span title="Autopay">🔁</span>' : ''}${it.ob.partyPhone ? '<span title="Text reminders">📱</span>' : ''}${it.pay ? `<button class="btn sm ghost kb-undo" data-undo title="${esc(t('cart.undo_tip'))}">↩ ${esc(t('cart.undo'))}</button>` : ''}</div>
     </article>`
   }
   el.innerHTML = `
@@ -98,7 +98,8 @@ function board(el) {
   el.querySelectorAll('.kb-card').forEach(c => {
     c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', c.dataset.ob); c.classList.add('dragging') })
     c.addEventListener('dragend', () => c.classList.remove('dragging'))
-    c.addEventListener('click', () => tenantModal(find(c.dataset.ob).it.ob, () => board(el)))
+    c.addEventListener('click', e => { if (e.target.closest('[data-undo]')) return; tenantModal(find(c.dataset.ob).it.ob, () => board(el)) })
+    c.querySelector('[data-undo]')?.addEventListener('click', e => { e.stopPropagation(); undoModal(find(c.dataset.ob), () => board(el)) })
   })
   el.querySelectorAll('.kb-col').forEach(col => {
     col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('over') })
@@ -120,9 +121,26 @@ async function moveTo(r, col, done) {
     if (SIT_COLS.includes(col)) { await S.saveObligation({ ...ob, situation: col }); toast(t('cart.moved')); return done() }
     // Back to "to collect" or "late": clears the situation. A payment already recorded is undone from the payment itself.
     if (SIT_COLS.includes(ob.situation)) await S.saveObligation({ ...ob, situation: 'normal' })
-    if (r.it.pay) toast(t('cart.undo_hint')); else toast(t('cart.moved'))
+    if (r.it.pay) return undoModal(r, done) // moved out of Paid by mistake: offer to undo that payment
+    toast(t('cart.moved'))
     done()
   } catch (err) { toast(err.message) }
+}
+
+// Undo a payment marked by mistake: removes only that payment record (the rent, tenant and history stay).
+// A Stripe payment is not refunded by this; it only stops showing as paid in the portal.
+function undoModal(r, done) {
+  if (!r?.it.pay) return done()
+  const p = r.it.pay, online = /stripe/i.test(p.method || '')
+  modal(`<h3>↩ ${esc(t('cart.undo_title'))}</h3>
+    <p style="margin:0">${esc(r.it.ob.party || obTitle(r.it.ob))} · ${esc(r.it.inv?.address || '')}</p>
+    <p class="muted" style="margin:0">${money(p.paid || r.it.amount)} · ${esc(p.method || t('pf.st_paid'))} · ${esc(when(p))}</p>
+    <p class="muted" style="margin:0;font-size:13px">${esc(t('cart.undo_lead'))}${online ? ' ' + esc(t('cart.undo_stripe')) : ''}</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold" data-yes>${esc(t('cart.undo'))}</button></div>`, (box, close) => {
+    box.querySelector('[data-yes]').onclick = async () => {
+      try { await S.undoPayment(r.it); close(); toast(t('cart.undone')); done() } catch (err) { toast(err.message) }
+    }
+  })
 }
 
 function moveMenu(r, done) {
