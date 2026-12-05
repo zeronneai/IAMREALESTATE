@@ -40,7 +40,7 @@ const D = {
   'ed.lien': ['Edit lien', 'Editar gravamen'], 'ed.del_prop': ['Delete this property', 'Borrar esta propiedad'], 'ed.del_sure': ['Delete for good? Click again', '¿Borrar para siempre? Clic otra vez'],
   'hf.mortgage': ['Mortgage', 'Hipoteca'], 'hf.bal': ['owed', 'saldo'], 'hf.cashflow': ['Cash flow', 'Flujo mensual'],
   'br.call': ['Call', 'Llamar'], 'br.title': ['Call from the company number', 'Llamar con el número de la empresa'], 'br.my': ['Your cell (rings first)', 'Tu celular (te suena primero)'], 'br.from': ['Call from', 'Llamar desde'],
-  'br.how': ['Your cell rings first. When you answer, the portal dials the customer and they see the company number, not yours. The call is saved, transcribed and summarized.', 'Primero te suena a ti. Cuando contestas, el portal le marca al cliente y le aparece el número de la empresa, no el tuyo. La llamada se guarda, se transcribe y se resume.'],
+  'br.how': ['Your cell rings first. When you answer, the portal dials the customer and they see the company number, not yours. The call is saved, transcribed and summarized; if the customer is outside Texas, tell them the call is recorded.', 'Primero te suena a ti. Cuando contestas, el portal le marca al cliente y le aparece el número de la empresa, no el tuyo. La llamada se guarda, se transcribe y se resume; si el cliente está fuera de Texas, avísale que se graba.'],
   'br.main': ['Main company line', 'Línea principal de la empresa'], 'br.go': ['Call now', 'Llamar ahora'], 'br.ringing': ['Your phone is ringing. Answer to connect.', 'Te está sonando el celular. Contesta para conectar.'],
   'cart.email': ['Email (reminders)', 'Correo (recordatorios)'],
   'cart.paid_online': ['Paid online', 'Pagado en línea'],

@@ -72,9 +72,11 @@ export default async function handler(req, res) {
     const id = (await ins.json().catch(() => []))?.[0]?.id
     if (!id) return res.status(500).json({ code: 'db_failed' })
     const x = v => String(v).replace(/[<>&"]/g, '')
-    const twiml = `<Response><Say voice="Polly.Joanna">Connecting your call.</Say>`
+    // No recorded message is played to the customer (that would count as a prerecorded call); the team member is told
+    // the call is transcribed and should mention it if the customer is outside Texas.
+    const twiml = `<Response><Say voice="Polly.Joanna">Connecting your call. It will be transcribed.</Say>`
       + `<Start><Transcription name="team" statusCallbackUrl="https://${x(host)}/api/voice/transcript?id=${id}" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="${x(process.env.TRANSCRIBE_LANG || 'multi')}" track="both_tracks" inboundTrackLabel="team" outboundTrackLabel="caller"/></Start>`
-      + `<Dial callerId="${x(from)}" timeout="30" answerOnBridge="true"><Number url="https://${x(host)}/api/voice/call?whisper=1">${x(to)}</Number></Dial></Response>`
+      + `<Dial callerId="${x(from)}" timeout="30" answerOnBridge="true"><Number>${x(to)}</Number></Dial></Response>`
     const form = new URLSearchParams({ To: e164(me.phone), From: from, Twiml: twiml, Timeout: '25' })
     const auth = 'Basic ' + Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Calls.json`, { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form })
