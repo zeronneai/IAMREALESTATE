@@ -341,7 +341,32 @@ export async function addStatement(invId, st) {
   st.id = uid('st')
   v.statements = [...(v.statements || []), st].sort((a, b) => (a.statementDate || '').localeCompare(b.statementDate || ''))
   if (!v.mortgage && (st.lender || st.payment)) v.mortgage = { lender: st.lender, last4: st.last4, rate: st.rate, payment: st.payment, escrow: st.escrow, dueDay: st.dueDate ? +st.dueDate.slice(8, 10) : 1 }
-  if (sb) await sb.from('statements').insert({ inventory_id: invId, statement_date: st.statementDate || null, payment_due_date: st.dueDate || null, amount_due: st.amountDue, principal_balance: st.balance, interest_rate: st.rate, escrow: st.escrow, late_fee: st.lateFee, past_due_amount: st.pastDue, paid: !!st.paid, file_path: st.filePath || null, extracted: st.extracted || null })
+  if (sb) {
+    const { data, error } = await sb.from('statements').insert({ inventory_id: invId, statement_date: st.statementDate || null, payment_due_date: st.dueDate || null, amount_due: st.amountDue, principal_balance: st.balance, interest_rate: st.rate, escrow: st.escrow, late_fee: st.lateFee, past_due_amount: st.pastDue, paid: !!st.paid, file_path: st.filePath || st.fileName || null, extracted: st.extracted || null }).select('id').single()
+    if (error) throw error
+    if (data?.id) st.id = data.id // the real id, so it can be edited or deleted later
+  }
+  persist(); emit()
+}
+// Fix a statement: change its numbers, mark it paid or unpaid, or move it to the right home.
+export async function updateStatement(invId, stId, patch, toInvId = invId) {
+  const v = db.inventory.find(x => x.id === invId); const st = v?.statements?.find(s => s.id === stId); if (!st) return
+  Object.assign(st, patch)
+  if (toInvId !== invId) {
+    const to = db.inventory.find(x => x.id === toInvId); if (!to) throw new Error('home not found')
+    v.statements = v.statements.filter(s => s.id !== stId)
+    to.statements = [...(to.statements || []), st].sort((a, b) => (a.statementDate || '').localeCompare(b.statementDate || ''))
+  }
+  if (sb && isUuid(stId)) {
+    const { error } = await sb.from('statements').update({ inventory_id: toInvId, statement_date: st.statementDate || null, payment_due_date: st.dueDate || null, amount_due: st.amountDue, principal_balance: st.balance, interest_rate: st.rate, escrow: st.escrow, late_fee: st.lateFee, past_due_amount: st.pastDue, paid: !!st.paid }).eq('id', stId)
+    if (error) throw error
+  }
+  persist(); emit()
+}
+export async function deleteStatement(invId, stId) {
+  const v = db.inventory.find(x => x.id === invId); if (!v) return
+  if (sb && isUuid(stId)) { const { error } = await sb.from('statements').delete().eq('id', stId); if (error) throw error }
+  v.statements = (v.statements || []).filter(s => s.id !== stId)
   persist(); emit()
 }
 export async function markPaid(invId, stId) {
@@ -540,7 +565,7 @@ async function loadRemote() {
       return {
         id: v.id, address: v.address, zip: v.zip, status: v.status, acquiredOn: v.acquired_on, purchasePrice: +v.purchase_price || 0, rehabBudget: +v.rehab_budget || 0, rehabActual: +v.rehab_actual || 0, arv: +v.arv || 0, listPrice: v.list_price, soldPrice: v.sold_price, soldOn: v.sold_on, tenant: v.tenant_name || '', rent: +v.monthly_rent || 0, holdingMonth: +v.holding_cost_month || 0, docs: v.docs || [], notes: v.notes || '', published: !!v.published, listing: v.listing || {}, parcelId: v.parcel_id || null,
         mortgage: m ? { lender: m.lender, last4: m.loan_last4, original: +m.original_amount, rate: +m.interest_rate, payment: +m.monthly_payment, escrow: +m.escrow, dueDay: m.due_day } : null,
-        statements: (sts || []).filter(s => s.inventory_id === v.id).map(s => ({ id: s.id, statementDate: s.statement_date, dueDate: s.payment_due_date, amountDue: +s.amount_due, balance: +s.principal_balance, rate: +s.interest_rate, escrow: +s.escrow, lateFee: +s.late_fee, pastDue: +s.past_due_amount, paid: s.paid, fileName: s.file_path })).sort((a, b) => (a.statementDate || '').localeCompare(b.statementDate || '')),
+        statements: (sts || []).filter(s => s.inventory_id === v.id).map(s => ({ id: s.id, lender: s.extracted?.lender || '', statementDate: s.statement_date, dueDate: s.payment_due_date, amountDue: +s.amount_due, balance: +s.principal_balance, rate: +s.interest_rate, escrow: +s.escrow, lateFee: +s.late_fee, pastDue: +s.past_due_amount, paid: s.paid, fileName: s.file_path })).sort((a, b) => (a.statementDate || '').localeCompare(b.statementDate || '')),
       }
     }),
     imports: (imps || []).map(i => ({ id: i.id, kind: i.kind, fileName: i.file_name, rowsIn: i.rows_in, rowsOk: i.rows_ok, at: i.created_at })),
