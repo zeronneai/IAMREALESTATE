@@ -61,3 +61,32 @@ export function callLeadModal(p, phone) {
     }
   })
 }
+
+// Click-to-call: the portal rings MY cell first, and when I answer it connects me with the customer from the company
+// number I pick (the customer sees the company, not my cell). Logged, transcribed and summarized like any team call.
+export async function bridgeCall({ to, name = '', address = '', parcelId = null, dnc = false }) {
+  if (S.MODE === 'demo') return toast(t('call.demo'))
+  const me = await myCallSettings()
+  const lines = ((S.settings().phoneLines || {}).lines || []).map(l => l.number).filter(Boolean)
+  const labels = Object.fromEntries(((S.settings().phoneLines || {}).lines || []).map(l => [l.number, l.label]))
+  const fmt = n => String(n || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')
+  modal(`<h3>📞 ${esc(t('br.title'))}</h3>
+    <p style="margin:0"><b>${esc(name || fmt(to))}</b>${address ? ' · ' + esc(address) : ''}<br><span class="mono">${esc(fmt(to))}</span></p>
+    <form class="form-grid" data-br>
+      <div class="f"><label>${esc(t('br.my'))}</label><input name="me" type="tel" value="${esc(fmt(me.phone || ''))}" placeholder="(915) 555-0123" required></div>
+      ${lines.length ? `<div class="f"><label>${esc(t('br.from'))}</label><select name="from"><option value="">${esc(t('br.main'))}</option>${[...new Set(lines)].map(n => `<option value="${esc(n)}">${esc(fmt(n))}${labels[n] ? ' · ' + esc(labels[n]) : ''}</option>`).join('')}</select></div>` : ''}
+      <p class="muted full" style="margin:0;font-size:12.5px">${esc(t('br.how'))}</p>
+      <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">📞 ${esc(t('br.go'))}</button></div>
+    </form>`, (box, close) => {
+    box.querySelector('[data-br]').onsubmit = async e => {
+      e.preventDefault()
+      const f = Object.fromEntries(new FormData(e.target)), btn = e.target.querySelector('.btn.gold'); btn.disabled = true
+      const mine = String(f.me).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+      if (mine.length !== 10) { btn.disabled = false; return toast(t('call.e_bad_number')) }
+      if ('+1' + mine !== me.phone) { const s = await saveMyPhone(mine, me.jarvis_call !== false); if (!s.ok) { btn.disabled = false; return toast(why(s.code)) } }
+      const r = await post({ action: 'bridge', to, from: f.from || '', name, address, parcelId, dnc, lang: getLang() })
+      btn.disabled = false
+      if (r.ok) { close(); toast(t('br.ringing')) } else toast(why(r.code))
+    }
+  })
+}

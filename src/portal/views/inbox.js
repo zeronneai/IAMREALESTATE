@@ -88,7 +88,7 @@ function paint(el, soft = false) {
   el.innerHTML = `<div class="inbox card fade-in" style="padding:0">
     <aside class="ib-side"><div class="ib-head"><b>${esc(t('msg.threads'))}</b>${S.unreadCount() ? `<span class="pill gold">${S.unreadCount()} ${esc(t('msg.unread'))}</span>` : ''}</div><div class="ib-list">${list}</div></aside>
     <section class="ib-main">
-      ${p || th || loose ? `<header class="ib-mhead"><div><b>${esc(p ? (p.owners?.[0]?.name || p.address) : person?.name || fmtPhone(th ? th.last.peer : loose))}</b><small>${esc(p ? `${p.address}, ${p.city || 'El Paso'} ${p.zip || ''}` : person ? t('ppl.k1_' + person.kind) + (person.stage ? ' · ' + person.stage : '') : '')}</small></div>${p ? `<button class="btn sm ghost" data-open>${esc(t('msg.open_prop'))}</button>` : ''}</header>
+      ${p || th || loose ? `<header class="ib-mhead"><div><b>${esc(p ? (p.owners?.[0]?.name || p.address) : person?.name || fmtPhone(th ? th.last.peer : loose))}</b><small>${esc(p ? `${p.address}, ${p.city || 'El Paso'} ${p.zip || ''}` : person ? t('ppl.k1_' + person.kind) + (person.stage ? ' · ' + person.stage : '') : '')}</small></div><span style="display:flex;gap:6px">${(th?.last?.peer || loose) && /^\+?\d{10,}$/.test(String(th ? th.last.peer : loose).replace(/[^\d+]/g, '')) ? `<button class="btn sm gold" data-bcall="${esc(th ? th.last.peer : loose)}">📞 ${esc(t('br.call'))}</button>` : ''}${p ? `<button class="btn sm ghost" data-open>${esc(t('msg.open_prop'))}</button>` : ''}</span></header>
       <div class="ib-msgs" data-msgs>${bubbles || `<p class="muted" style="margin:auto;text-align:center">${esc(t('msg.start'))}</p>`}</div>
       <form class="ib-comp" data-send>
         <div class="ib-row">
@@ -109,6 +109,7 @@ function paint(el, soft = false) {
   el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cur = b.dataset.k; draft = { channel: 'sms', to: '', subject: '', body: '' }; paint(el); S.markThreadRead(cur) })
   if (th?.unread && !document.hidden) S.markThreadRead(th.key)
   el.querySelector('[data-open]')?.addEventListener('click', () => openDrawer(p.id))
+  el.querySelector('[data-bcall]')?.addEventListener('click', e => import('../calls.js').then(m => m.bridgeCall({ to: e.currentTarget?.dataset?.bcall || el.querySelector('[data-bcall]').dataset.bcall, name: p ? (p.owners?.[0]?.name || '') : (person?.name || ''), address: p?.address || '', parcelId: p?.id || null })))
   const f = el.querySelector('[data-send]'); if (!f) return
   const body = f.querySelector('[data-body]'), cnt = f.querySelector('[data-count]')
   const count = () => { if (cnt) { const n = body.value.length; cnt.textContent = `${n} · ${Math.max(1, Math.ceil(n / 153))} SMS` } }

@@ -140,12 +140,14 @@ export async function finishTeamCall({ db, id }) {
   if (!call || !call.data?.answered) return 0
   const rows = await (await db.rest(`call_lines?call_id=eq.${id}&order=seq.asc,id.asc&select=track,text`)).json().catch(() => [])
   if (!Array.isArray(rows) || !rows.length) return 0
-  const tr = rows.map(r => ({ role: /outbound/.test(r.track) ? 'agent' : 'caller', text: r.text }))
+  // Incoming call: the caller is the inbound track. Click-to-call: the team member's leg is the inbound track.
+  const teamIsInbound = !!call.data?.manual
+  const tr = rows.map(r => ({ role: (/outbound/.test(r.track) !== teamIsInbound) ? 'agent' : 'caller', text: r.text }))
   const lang = call.lang === 'es' ? 'es' : 'en'
-  const done = { transcript: tr }
+  const done = { transcript: tr, ...(call.data?.manual ? { status: 'completed' } : {}) }
   if (process.env.ANTHROPIC_API_KEY && tr.some(x => x.role === 'caller')) {
     const lines = tr.map(x => `${x.role === 'agent' ? 'Team member' : 'Caller'}: ${x.text}`).join('\n')
-    const out = await claude({ system: SUMMARY_PROMPT, messages: [{ role: 'user', content: `Language for summary and next_step: ${lang === 'es' ? 'Spanish' : 'English'}\nThis was an incoming call to the company line answered by a person on the team (not the AI). The caller phone number is ${call.phone || 'unknown'}. The transcript is automatic and may have small errors.\n\n${lines}` }], max: 700 }).catch(() => '')
+    const out = await claude({ system: SUMMARY_PROMPT, messages: [{ role: 'user', content: `Language for summary and next_step: ${lang === 'es' ? 'Spanish' : 'English'}\n${call.data?.manual ? `This was a call a person on the team (${call.data?.by || 'the team'}) made to a customer from the portal (not the AI). The customer phone number is ${call.phone || 'unknown'}.` : `This was an incoming call to the company line answered by a person on the team (not the AI). The caller phone number is ${call.phone || 'unknown'}.`} The transcript is automatic and may have small errors.\n\n${lines}` }], max: 700 }).catch(() => '')
     const m = out.match(/\{[\s\S]*\}/); let data = null; try { data = m ? JSON.parse(m[0]) : null } catch { data = null }
     if (data) Object.assign(done, { summary: data.summary || call.summary, interest: data.interest || null, data: { ...(call.data || {}), ...data, answered: true } })
   }

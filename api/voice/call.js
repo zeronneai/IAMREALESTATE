@@ -24,6 +24,9 @@ export default async function handler(req, res) {
   if (!twilioValid(req.headers['x-twilio-signature'], `https://${host}${req.url}`, p)) return res.status(403).send('<Response/>')
   const db = sb(), q = req.query || {}
 
+  // Click-to-call from the portal: what the customer hears right before the team member is connected.
+  if (String(q.whisper || '') === '1') return res.status(200).send('<Response><Say voice="Polly.Joanna">This call may be recorded.</Say></Response>')
+
   // The call ended: save the summary (and maybe have Jarvis call the team).
   if (String(q.status || '') === '1') {
     if (db.ok && p.CallSid) {
