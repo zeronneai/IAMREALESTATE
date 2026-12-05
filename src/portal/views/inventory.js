@@ -22,7 +22,7 @@ export function inventoryView(el) {
   // Sold homes are not theirs anymore: only under their own "Sold" filter, never in "All".
   const items = all.filter(v => filter ? v.status === filter : v.status !== 'sold')
   const active = all.filter(v => v.status !== 'sold')
-  const tot = active.reduce((a, v) => { const m = invMath(v); a.inv += m.invested; a.list += v.status !== 'rented' ? (v.listPrice || 0) : 0; a.profit += m.profit; a.rent += v.rent || 0; return a }, { inv: 0, list: 0, profit: 0, rent: 0 })
+  const tot = active.reduce((a, v) => { const m = invMath(v); a.inv += m.invested; a.list += v.status !== 'rented' ? (v.listPrice || 0) : 0; a.profit += m.profit; a.rent += S.homeFacts(v).rent; return a }, { inv: 0, list: 0, profit: 0, rent: 0 })
 
   el.innerHTML = `
   <div class="kpis fade-in" style="grid-template-columns:repeat(4,minmax(0,1fr))">
@@ -51,8 +51,9 @@ export function inventoryView(el) {
       <div class="row"><span>${esc(t('inv.purchase'))}</span><b>${money(v.purchasePrice)}</b></div>
       <div><div class="row"><span>${esc(t('inv.rehab'))} <button class="linkish" data-rehab="${esc(v.id)}">🔨 ${esc(t('rh.open'))}</button></span><b>${money(v.rehabActual)} / ${money(v.rehabBudget)}</b></div><div class="prog ${over ? 'over' : ''}" style="margin-top:6px"><i style="width:${Math.min(100, ((v.rehabActual || 0) / Math.max(1, v.rehabBudget || 1)) * 100)}%"></i></div></div>
       ${v.soldPrice || v.listPrice ? `<div class="row"><span>${esc(t(v.soldPrice ? 'inv.sold' : 'inv.list'))}</span><b>${money(v.soldPrice || v.listPrice)}</b></div>` : ''}
-      ${v.status === 'rented' ? `<div class="row"><span>${esc(t('inv.tenant'))}</span><b>${esc(v.tenant || 'n/a')} · ${money(v.rent)}/mo</b></div>` : ''}
-      ${v.mortgage ? `<div class="row"><span>${esc(t('m.lender'))}</span><b>${esc(v.mortgage.lender)} ··${esc(v.mortgage.last4 || '')}</b></div>` : ''}
+      ${(() => { const f = S.homeFacts(v); return `${f.rent ? `<div class="row"><span>${esc(t('inv.tenant'))}</span><b>${esc(f.tenant || 'n/a')} · ${money(f.rent)}/mo</b></div>` : ''}
+      ${f.mortgagePay || f.balance ? `<div class="row"><span>${esc(t('hf.mortgage'))}${f.lender ? ' · ' + esc(f.lender) : ''}</span><b>${f.mortgagePay ? money(f.mortgagePay) + '/mo' : ''}${f.balance ? ' · ' + esc(t('hf.bal')) + ' ' + money(f.balance) : ''}</b></div>` : ''}
+      ${f.rent || f.costs ? `<div class="row"><span>${esc(t('hf.cashflow'))}</span><b style="color:${f.cashflow >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(f.cashflow)}/mo</b></div>` : ''}` })()}
       <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span><b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b></div>
     </article>`
   }).join('')}</div>`

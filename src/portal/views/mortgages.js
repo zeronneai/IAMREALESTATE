@@ -9,7 +9,7 @@ export function mortgages(el) {
   const inv = S.inventory().filter(v => v.mortgage || (v.statements || []).length)
   const latest = inv.map(v => ({ v, s: (v.statements || []).at(-1) })).filter(x => x.s)
   const totalBal = latest.reduce((a, x) => a + (x.s.balance || 0), 0)
-  const monthly = inv.reduce((a, v) => a + ((v.mortgage?.payment || 0) + (v.mortgage?.escrow || 0)), 0)
+  const monthly = inv.filter(v => v.status !== 'sold').reduce((a, v) => a + (S.homeFacts(v).mortgagePay || 0), 0)
   const open = inv.flatMap(v => (v.statements || []).filter(s => !s.paid).map(s => ({ v, s }))).sort((a, b) => (a.s.dueDate || '').localeCompare(b.s.dueDate || ''))
   const overdue = open.filter(x => daysUntil(x.s.dueDate) < 0)
 
@@ -46,7 +46,7 @@ export function mortgages(el) {
   <div class="tablewrap fade-in" style="max-height:none">
     <table class="dt"><thead><tr><th>${esc(t('m.for'))}</th><th>${esc(t('m.lender'))}</th><th class="num">${esc(t('m.balance'))}</th><th class="num">${esc(t('m.rate'))}</th><th class="num">${esc(t('m.payment'))}</th><th class="num">${esc(t('m.escrow'))}</th><th>${esc(t('m.due'))}</th><th class="num">${esc(t('m.late'))}</th><th></th></tr></thead>
     <tbody>${inv.map(v => { const s = (v.statements || []).at(-1) || {}; const dd = daysUntil(s.dueDate); const st = s.paid ? `<span class="pill ok">${esc(t('m.paid'))}</span>` : dd < 0 ? `<span class="pill bad">${esc(t('m.overdue'))}</span>` : dd <= 10 ? `<span class="pill warn">${esc(t('m.soon'))} · ${dd}d</span>` : `<span class="pill">${dd}d</span>`
-      return `<tr style="cursor:default"><td class="addr"><b>${esc(v.address)}</b>${(v.statements || []).length ? `<button class="linkish" data-stmts="${esc(v.id)}">${(v.statements || []).length} statements · ${esc(t('st.manage'))}</button>` : '<span>0 statements</span>'}</td><td>${esc(v.mortgage?.lender || s.lender || 'n/a')} <span class="dim mono">··${esc(v.mortgage?.last4 || '')}</span></td><td class="num">${money(s.balance)}</td><td class="num">${s.rate ?? v.mortgage?.rate ?? 'n/a'}%</td><td class="num">${money(v.mortgage?.payment)}</td><td class="num">${money(s.escrow ?? v.mortgage?.escrow)}</td><td><span class="mono">${esc(date(s.dueDate))}</span> ${st}</td><td class="num">${money(s.lateFee)}</td><td>${!s.paid && s.id ? `<button class="btn sm" data-paid="${esc(v.id)}|${esc(s.id)}">${esc(t('m.mark_paid'))}</button>` : ''}</td></tr>`
+      return `<tr style="cursor:default"><td class="addr"><b>${esc(v.address)}</b>${(v.statements || []).length ? `<button class="linkish" data-stmts="${esc(v.id)}">${(v.statements || []).length} statements · ${esc(t('st.manage'))}</button>` : '<span>0 statements</span>'}</td><td>${esc(v.mortgage?.lender || s.lender || 'n/a')} <span class="dim mono">··${esc(v.mortgage?.last4 || '')}</span></td><td class="num">${money(s.balance)}</td><td class="num">${s.rate ?? v.mortgage?.rate ?? 'n/a'}%</td><td class="num">${money(S.homeFacts(v).mortgagePay)}</td><td class="num">${money(s.escrow ?? v.mortgage?.escrow)}</td><td><span class="mono">${esc(date(s.dueDate))}</span> ${st}</td><td class="num">${money(s.lateFee)}</td><td>${!s.paid && s.id ? `<button class="btn sm" data-paid="${esc(v.id)}|${esc(s.id)}">${esc(t('m.mark_paid'))}</button>` : ''}</td></tr>`
     }).join('')}</tbody></table></div>`
 
   el.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => { const [a, c] = b.dataset.paid.split('|'); S.markPaid(a, c) })

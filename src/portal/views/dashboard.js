@@ -61,7 +61,7 @@ export function dashboard(el) {
   const hot = ps.filter(p => p._score >= 70 && p.status !== 'dead').length
   const inv = S.inventory().filter(v => v.status !== 'sold')
   const invVal = inv.reduce((s, v) => s + (v.arv || 0), 0)
-  const debt = inv.reduce((s, v) => s + (v.statements?.at(-1)?.balance || 0), 0)
+  const debt = inv.filter(v => v.status !== 'sold').reduce((s, v) => s + (S.homeFacts(v).balance || 0), 0)
   const due30 = inv.flatMap(v => (v.statements || []).filter(s => !s.paid && daysUntil(s.dueDate) <= 30).map(s => s.amountDue || 0)).reduce((a, b) => a + b, 0)
   const dNext = daysUntil(next)
 

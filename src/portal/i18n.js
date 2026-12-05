@@ -38,6 +38,7 @@ const D = {
   'rm.delete_tip': ['Delete this home (only if it was entered by mistake)', 'Borrar esta casa (solo si se capturó por error)'], 'rm.del_sure': ['Delete for good? Click again', '¿Borrar para siempre? Clic otra vez'], 'rm.deleted': ['Home deleted', 'Casa borrada'],
   'ed.rm_phone': ['Remove this number', 'Quitar este número'], 'ed.rm_lien': ['Remove this lien', 'Quitar este gravamen'], 'ed.rm': ['Remove', 'Quitar'], 'ed.sure': ['Sure?', '¿Seguro?'], 'ed.removed': ['Removed', 'Quitado'],
   'ed.lien': ['Edit lien', 'Editar gravamen'], 'ed.del_prop': ['Delete this property', 'Borrar esta propiedad'], 'ed.del_sure': ['Delete for good? Click again', '¿Borrar para siempre? Clic otra vez'],
+  'hf.mortgage': ['Mortgage', 'Hipoteca'], 'hf.bal': ['owed', 'saldo'], 'hf.cashflow': ['Cash flow', 'Flujo mensual'],
   'cart.email': ['Email (reminders)', 'Correo (recordatorios)'],
   'cart.paid_online': ['Paid online', 'Pagado en línea'],
   'cart.t_money': ['To pay / To collect', 'Por pagar / Por cobrar'],

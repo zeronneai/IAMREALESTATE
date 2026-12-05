@@ -330,6 +330,8 @@ export async function deleteInventory(id) {
   persist(); emit()
 }
 export async function saveInventory(item) {
+  const fromOb = item._fromOb; delete item._fromOb
+  const before = db.inventory.find(x => x.id === item.id)
   const i = db.inventory.findIndex(x => x.id === item.id)
   if (!item.id) item.id = uid('inv')
   if (i >= 0) db.inventory[i] = item; else db.inventory.unshift(item)
@@ -338,7 +340,13 @@ export async function saveInventory(item) {
     if (isUuid(item.id)) await sb.from('inventory').update(row).eq('id', item.id)
     else { const { data } = await sb.from('inventory').insert(row).select('id').single(); if (data) item.id = data.id }
   }
-  persist(); emit(); return item
+  persist(); emit()
+  // The other way: rent or tenant changed on the home card updates its rent in Cartera (same numbers everywhere).
+  if (!fromOb && before && (+before.rent !== +item.rent || before.tenant !== item.tenant)) {
+    const ob = obligations().find(o => o.invId === item.id && o.kind === 'rent' && o.active !== false)
+    if (ob && (+ob.amount !== +item.rent || (item.tenant && ob.party !== item.tenant))) await saveObligation({ ...ob, amount: +item.rent || ob.amount, party: item.tenant || ob.party }).catch(() => {})
+  }
+  return item
 }
 // Rehab: itemized repairs per home. Loaded when the rehab window opens; the total spent updates the home.
 export async function rehabItems(invId) {
@@ -1003,6 +1011,23 @@ function demoFin() {
   return db
 }
 export const obligations = () => (MODE === 'demo' ? demoFin().obligations : obls)
+// One source of truth for a home, used by Home, Portfolio and Finance alike: Cartera (the active rent and mortgage)
+// wins, then the latest mortgage statement, then what was typed on the home.
+export function homeFacts(v) {
+  const obs = obligations().filter(o => o.invId === v.id && o.active !== false)
+  const rentOb = obs.find(o => o.kind === 'rent') || obs.find(o => (o.dir || dirOf(o.kind)) === 'in')
+  const mortOb = obs.find(o => o.kind === 'mortgage')
+  const st = (v.statements || []).at(-1) || null
+  const perMonth = o => o.freq === 'quarterly' ? o.amount / 3 : o.freq === 'yearly' ? o.amount / 12 : o.freq === 'once' ? 0 : +o.amount || 0
+  const rent = rentOb ? +rentOb.amount || 0 : +v.rent || 0
+  const mortgagePay = mortOb ? +mortOb.amount || 0 : v.mortgage?.payment ? (+v.mortgage.payment || 0) + (+v.mortgage.escrow || 0) : st?.amountDue || 0
+  const bills = obs.filter(o => (o.dir || dirOf(o.kind)) === 'out').reduce((a, o) => a + perMonth(o), 0)
+  return {
+    rent, tenant: rentOb?.party || v.tenant || '',
+    mortgagePay, balance: st?.balance ?? v.mortgage?.balance ?? null, lender: v.mortgage?.lender || mortOb?.party || st?.lender || '',
+    costs: bills || +v.holdingMonth || 0, cashflow: rent - (bills || +v.holdingMonth || 0), status: v.status,
+  }
+}
 export const payments = () => (MODE === 'demo' ? demoFin().payments : pays)
 export async function loadFinance() {
   if (!sb) return
@@ -1060,6 +1085,11 @@ export async function saveObligation(ob) {
   const { error } = await q
   if (error) throw new Error((/relation|schema cache|column/i.test(error.message) ? t('pf.e_sql') : t('team.e_error')) + ' (' + error.message + ')')
   await loadFinance()
+  // Keep the home card in step with Cartera (rent and tenant).
+  if (ob.kind === 'rent' && ob.active !== false && isUuid(ob.invId)) {
+    const v = db.inventory.find(x => x.id === ob.invId)
+    if (v && (+v.rent !== +row.amount || (row.party && v.tenant !== row.party))) await saveInventory({ ...v, rent: row.amount, tenant: row.party || v.tenant, _fromOb: true }).catch(() => {})
+  }
 }
 // Bulk import (HighLevel): creates missing homes, then upserts obligations by their HighLevel reference
 // and records this month's payment for the ones HighLevel shows as Paid.
