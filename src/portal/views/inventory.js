@@ -72,10 +72,10 @@ export function inventoryView(el) {
     btn.disabled = false
     toast(homes ? t('jf.all_done').replace('{h}', homes).replace('{n}', fields) : t('jf.none'))
   }
-  el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] })
+  el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] }, () => inventoryView(el))
   el.querySelectorAll('[data-move]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = async () => { const v = S.inventory().find(x => x.id === sel.dataset.move); try { await S.saveInventory({ ...v, status: sel.value }); toast(t('toast.saved')) } catch (err) { toast(err.message) } inventoryView(el) } })
   el.querySelectorAll('[data-rehab]').forEach(b => b.onclick = e => { e.stopPropagation(); rehabModal(S.inventory().find(x => x.id === b.dataset.rehab), () => inventoryView(el)) })
-  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab]')) editInventory(S.inventory().find(v => v.id === c.dataset.id)) })
+  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab]')) editInventory(S.inventory().find(v => v.id === c.dataset.id), () => inventoryView(el)) })
   el.querySelectorAll('[data-pub]').forEach(b => b.onclick = async e => {
     e.stopPropagation()
     const v = S.inventory().find(x => x.id === b.dataset.pub)
@@ -108,7 +108,7 @@ function jarvisFill(v) {
   return out
 }
 
-function editInventory(v) {
+function editInventory(v, done = () => {}) {
   const fld = (k, label, type = 'number', extra = '') => `<div class="f"><label>${esc(label)}</label><input name="${k}" type="${type}" value="${esc(v[k] ?? '')}" ${extra}/></div>`
   modal(`<h3>${esc(v.address || t('inv.add'))}</h3>
   <form class="form-grid" data-f>
@@ -122,7 +122,7 @@ function editInventory(v) {
     ${fld('tenant', t('inv.tenant'), 'text')}${fld('rent', t('inv.rent'), 'number', 'step="25"')}
     ${fld('holdingMonth', 'Holding cost / month', 'number', 'step="25"')}
     <div class="f full"><label>${esc(t('d.notes'))}</label><input name="notes" value="${esc(v.notes || '')}" /></div>
-    <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${v.id ? `<button type="button" class="btn" data-weblist>${icon('upload')}${esc(t('pub.edit_listing'))}</button>` : '<span></span>'}<span style="display:flex;gap:8px">${v.id ? `<button type="button" class="btn ghost" data-jfill title="${esc(t('jf.tip'))}">✨ ${esc(t('jf.btn'))}</button>` : ''}<button type="button" class="btn ghost" data-close>${esc(t('d.close'))}</button><button class="btn gold">${esc(t('s.save'))}</button></span></div>
+    <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${v.id ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-weblist>${icon('upload')}${esc(t('pub.edit_listing'))}</button>${v.status !== 'sold' ? `<button type="button" class="btn ghost" data-notours title="${esc(t('rm.notours_tip'))}">${esc(t('rm.notours'))}</button>` : ''}<button type="button" class="btn ghost" data-delinv title="${esc(t('rm.delete_tip'))}">🗑</button></span>` : '<span></span>'}<span style="display:flex;gap:8px">${v.id ? `<button type="button" class="btn ghost" data-jfill title="${esc(t('jf.tip'))}">✨ ${esc(t('jf.btn'))}</button>` : ''}<button type="button" class="btn ghost" data-close>${esc(t('d.close'))}</button><button class="btn gold">${esc(t('s.save'))}</button></span></div>
   </form>`, (box, close) => {
     box.querySelector('[data-jfill]')?.addEventListener('click', () => {
       const f = box.querySelector('[data-f]'), got = jarvisFill(v)
@@ -135,12 +135,28 @@ function editInventory(v) {
       }
       toast(n ? t('jf.done').replace('{n}', n) : t('jf.none'))
     })
+    // No longer ours: moves to Sold (hidden from All) and stops its rents and bills in Cartera; history stays.
+    box.querySelector('[data-notours]')?.addEventListener('click', async e => {
+      const b = e.currentTarget
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('rm.sure'); return }
+      try {
+        const cur = S.inventory().find(x => x.id === v.id)
+        await S.saveInventory({ ...cur, status: 'sold', soldOn: cur.soldOn || new Date().toISOString().slice(0, 10) })
+        for (const o of S.obligations().filter(o => o.invId === v.id && o.active !== false)) await S.saveObligation({ ...o, active: false })
+        toast(t('rm.done')); close(); done()
+      } catch (err) { toast(err.message) }
+    })
+    box.querySelector('[data-delinv]')?.addEventListener('click', async e => {
+      const b = e.currentTarget
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('rm.del_sure'); return }
+      try { await S.deleteInventory(v.id); toast(t('rm.deleted')); close(); done() } catch (err) { toast(err.message) }
+    })
     box.querySelector('[data-weblist]')?.addEventListener('click', () => { close(); publishEditor(S.inventory().find(x => x.id === v.id), { publishAfter: false }) })
     box.querySelector('[data-f]').onsubmit = async e => {
       e.preventDefault()
       const fd = Object.fromEntries(new FormData(e.target))
       for (const k of ['purchasePrice', 'rehabBudget', 'rehabActual', 'arv', 'listPrice', 'soldPrice', 'rent', 'holdingMonth']) { if (!(k in fd)) continue; fd[k] = fd[k] === '' ? null : +fd[k] }
-      await S.saveInventory({ ...v, ...fd }); toast(t('toast.saved')); close()
+      await S.saveInventory({ ...v, ...fd }); toast(t('toast.saved')); close(); done()
     }
   })
 }

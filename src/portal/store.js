@@ -286,6 +286,14 @@ export function dedupeIds(ids) {
 export const normAddr = s => String(s || '').toUpperCase().replace(/[.,#]/g, '').replace(/\s+/g, ' ')
   .replace(/\bSTREET\b/g, 'ST').replace(/\bAVENUE\b/g, 'AVE').replace(/\bDRIVE\b/g, 'DR').replace(/\bROAD\b/g, 'RD').replace(/\bBOULEVARD\b/g, 'BLVD').trim()
 
+// Delete a home entered by mistake (its statements, rents and bills go with it). For a home they sold or no longer own,
+// use "No longer ours" instead, which keeps the history.
+export async function deleteInventory(id) {
+  if (sb && isUuid(id)) { const { error } = await sb.from('inventory').delete().eq('id', id); if (error) throw error }
+  db.inventory = db.inventory.filter(x => x.id !== id)
+  if (db.obligations) db.obligations = db.obligations.filter(o => o.invId !== id)
+  persist(); emit()
+}
 export async function saveInventory(item) {
   const i = db.inventory.findIndex(x => x.id === item.id)
   if (!item.id) item.id = uid('inv')
