@@ -91,7 +91,7 @@ function render(dr) {
         <span class="muted" style="font-size:12.5px">${esc(t('d.mailing'))}: ${esc([o.mailing, o.mailingCity, o.mailingState, o.mailingZip].filter(Boolean).join(', ') || 'n/a')} ${o.absentee ? `<span class="pill blue">${esc(t('d.absentee'))}</span>` : ''}</span></div>`).join('') || `<p class="muted">n/a</p>`}
       <div style="display:grid;gap:8px;margin-top:10px">
         ${(p.contacts || []).length ? p.contacts.map(c => { const dnc = c.kind === 'phone' && (c.dnc || DNC.isDnc(c.value)); return `<div class="contact">${c.kind === 'phone' ? icon('phone', 'ic') : '@'} ${c.kind === 'phone' && !dnc ? `<a href="tel:${esc(c.value.replace(/\D/g, ''))}">${esc(c.value)}</a> <button class="linkish" data-sms="${esc(c.value)}">SMS</button> <button class="linkish" data-aicall="${esc(c.value)}">${esc(t('call.ai'))}</button>` : c.kind === 'email' ? `<a href="mailto:${esc(c.value)}">${esc(c.value)}</a>` : `<span class="mono dnc-off">${esc(c.value)}</span>`}
-          ${c.phoneType ? `<span class="pill">${esc(c.phoneType)}</span>` : ''}${dnc ? `<span class="pill bad">${esc(t('d.dnc'))}</span>` : ''}${c.litigator ? `<span class="pill bad">${esc(t('d.litigator'))}</span>` : ''}${c.confidence ? `<span class="dim mono" style="font-size:11px">${c.confidence}%</span>` : ''}${c.provider ? `<span class="dim" style="font-size:11px">${esc(/^(tracerfy|property-db|batch|skip|reiskip|datazapp|propstream|batchleads)/i.test(c.provider) ? t('d.pubrec') : c.provider)}${c.foundAt ? ' · ' + esc(date(c.foundAt)) : ''}</span>` : ''}${c.kind === 'phone' && !dnc ? `<button class="btn sm ghost" style="height:24px;font-size:11px;margin-left:auto" data-dnc="${esc(c.value)}">${esc(t('dnc.flag'))}</button>` : ''}</div>` }).join('') : `<p class="muted" style="margin:0">${esc(t('d.no_contacts'))}</p>`}
+          ${c.phoneType ? `<span class="pill">${esc(c.phoneType)}</span>` : ''}${dnc ? `<span class="pill bad">${esc(t('d.dnc'))}</span>` : ''}${c.litigator ? `<span class="pill bad">${esc(t('d.litigator'))}</span>` : ''}${c.confidence ? `<span class="dim mono" style="font-size:11px">${c.confidence}%</span>` : ''}${c.provider ? `<span class="dim" style="font-size:11px">${esc(/^(tracerfy|property-db|batch|skip|reiskip|datazapp|propstream|batchleads)/i.test(c.provider) ? t('d.pubrec') : c.provider)}${c.foundAt ? ' · ' + esc(date(c.foundAt)) : ''}</span>` : ''}${c.kind === 'phone' && !dnc ? `<button class="btn sm ghost" style="height:24px;font-size:11px;margin-left:auto" data-dnc="${esc(c.value)}">${esc(t('dnc.flag'))}</button>` : ''}<button class="x-del" data-rmc="${esc(c.value)}" title="${esc(t('ed.rm_phone'))}" style="${c.kind === 'phone' && !dnc ? '' : 'margin-left:auto'}">✕</button></div>` }).join('') : `<p class="muted" style="margin:0">${esc(t('d.no_contacts'))}</p>`}
         ${(p.contacts || []).some(c => c.kind === 'phone' && (c.dnc || DNC.isDnc(c.value))) ? `<div class="dnc-note">${esc(t('dnc.blocked'))}</div>` : ''}
         ${(p.contacts || []).some(c => c.kind === 'phone') ? `<div class="muted" style="font-size:11.5px">${esc(t('dnc.reminder'))}</div>` : ''}
       </div>
@@ -141,14 +141,14 @@ function render(dr) {
     </div>
 
     <div class="sec"><h4>${esc(t('d.liens'))}</h4>
-      ${(p.liens || []).length ? `<table class="mini"><tr><th>Type</th><th>Holder</th><th class="num">Amount</th><th>Recorded</th></tr>${p.liens.map(l => `<tr><td><span class="pill">${esc(l.type)}</span></td><td>${esc(l.holder || '')}</td><td class="num">${money(l.amount)}</td><td class="mono" style="font-size:11.5px">${esc(date(l.recorded))}</td></tr>`).join('')}</table>` : `<p class="muted" style="margin:0">${esc(t('d.none'))}</p>`}
+      ${(p.liens || []).length ? `<table class="mini"><tr><th>Type</th><th>Holder</th><th class="num">Amount</th><th>Recorded</th><th></th></tr>${p.liens.map((l, i) => `<tr><td><span class="pill">${esc(l.type)}</span></td><td>${esc(l.holder || '')}</td><td class="num">${money(l.amount)}</td><td class="mono" style="font-size:11.5px">${esc(date(l.recorded))}</td><td style="white-space:nowrap"><button class="x-del" data-edl="${i}" title="${esc(t('fn.edit'))}">✎</button><button class="x-del" data-rml="${i}" title="${esc(t('ed.rm_lien'))}">✕</button></td></tr>`).join('')}</table>` : `<p class="muted" style="margin:0">${esc(t('d.none'))}</p>`}
       <form class="inline-form lien-form" data-lf style="margin-top:10px"><select name="type" class="inp"><option value="mortgage">mortgage</option><option value="heloc">HELOC</option><option value="judgment">judgment</option><option value="hoa">HOA</option><option value="mechanic">mechanic</option><option value="irs">IRS</option><option value="child_support">child support</option><option value="other">other</option></select><input name="holder" placeholder="${esc(t('l.holder'))}" /><input name="amount" type="number" step="any" placeholder="${esc(t('l.amount'))}" /><input name="recorded" type="date" /><button class="btn sm gold">${esc(t('l.add'))}</button></form>
     </div>
 
     <div class="sec"><h4>${esc(t('d.why'))} · ${p._score}/100</h4><div class="why">${why}</div></div>
 
     <div class="sec"><h4>${esc(t('d.tasks'))}</h4>
-      ${(p.tasks || []).map(x => `<label class="task ${x.done ? 'done' : ''}"><input type="checkbox" data-task="${esc(x.id)}" ${x.done ? 'checked' : ''}/> <span>${esc(x.title)}</span> <small class="dim mono">${esc(x.due ? date(x.due) : '')}</small></label>`).join('')}
+      ${(p.tasks || []).map(x => `<label class="task ${x.done ? 'done' : ''}"><input type="checkbox" data-task="${esc(x.id)}" ${x.done ? 'checked' : ''}/> <span>${esc(x.title)}</span> <small class="dim mono">${esc(x.due ? date(x.due) : '')}</small><button type="button" class="x-del" data-rmt="${esc(x.id)}" title="${esc(t('ed.rm'))}" style="margin-left:auto">✕</button></label>`).join('')}
       <form class="inline-form" data-taskf><input name="title" placeholder="${esc(t('d.task_ph'))}" required /><input name="due" type="date" style="flex:0 0 150px" /><button class="btn sm">${esc(t('d.add'))}</button></form>
     </div>
 
@@ -156,8 +156,9 @@ function render(dr) {
 
     <div class="sec"><h4>${esc(t('d.activity'))}</h4>
       <form class="inline-form" data-actf style="margin:0 0 12px"><select name="kind" style="height:34px;border-radius:8px;border:1px solid var(--line);background:var(--ink-2);padding:0 8px"><option value="call">Call</option><option value="text">Text</option><option value="email">Email</option><option value="visit">Visit</option><option value="note">Note</option></select><input name="body" placeholder="${esc(t('d.note_ph'))}" required /><button class="btn sm">${esc(t('d.add'))}</button></form>
-      <div class="log">${(p.activities || []).map(a => `<div class="log-item"><i></i><div><b style="font-weight:600">${esc(a.kind)}</b> · ${esc(a.body || '')}<small>${esc(new Date(a.at).toLocaleString())}${a.by ? ' · ' + esc(a.by) : ''}</small></div></div>`).join('')}</div>
+      <div class="log">${(p.activities || []).map(a => `<div class="log-item"><i></i><div><b style="font-weight:600">${esc(a.kind)}</b> · ${esc(a.body || '')}<small>${esc(new Date(a.at).toLocaleString())}${a.by ? ' · ' + esc(a.by) : ''}</small></div><button class="x-del" data-rma="${esc(a.id)}" title="${esc(t('ed.rm'))}">✕</button></div>`).join('')}</div>
     </div>
+    <div class="sec" style="display:flex;justify-content:flex-end"><button class="btn sm ghost" data-delp style="color:var(--bad)">🗑 ${esc(t('ed.del_prop'))}</button></div>
   </div>`
 
   $('.dr-body', dr).scrollTop = keepScroll
@@ -170,6 +171,24 @@ function render(dr) {
   $('[data-liens]', dr).onclick = () => checkLiens([p.id])
   dr.querySelectorAll('[data-mine]').forEach(fg => fg.onclick = () => modal(`<div class="ph-big"><img src="${esc(p.photos[+fg.dataset.mine])}" alt=""></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn sm gold" data-close>OK</button></div>`, null, { wide: true }))
   dr.querySelectorAll('[data-ph]').forEach(fg => fg.onclick = () => photoBox(p, fg.dataset.ph))
+  // Undo / fix: a click on ✕ asks once ("Sure?") and the second click removes it.
+  const twice = (b, fn) => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('ed.sure'); b.classList.add('on'); return } try { await fn(); toast(t('ed.removed')) } catch (err) { toast(err.message) } }
+  dr.querySelectorAll('[data-rmc]').forEach(b => twice(b, () => S.removeContact(p.id, b.dataset.rmc)))
+  dr.querySelectorAll('[data-rml]').forEach(b => twice(b, () => S.removeLien(p.id, +b.dataset.rml)))
+  dr.querySelectorAll('[data-rmt]').forEach(b => twice(b, () => S.removeTask(p.id, b.dataset.rmt)))
+  dr.querySelectorAll('[data-rma]').forEach(b => twice(b, () => S.removeActivity(p.id, b.dataset.rma)))
+  const delp = $('[data-delp]', dr); if (delp) delp.onclick = async () => { if (delp.dataset.sure !== '1') { delp.dataset.sure = '1'; delp.textContent = t('ed.del_sure'); return } try { await S.deleteParcel(p.id); closeDrawer(); toast(t('ed.removed')) } catch (err) { toast(err.message) } }
+  dr.querySelectorAll('[data-edl]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.edl, l = p.liens[i]
+    modal(`<h3>${esc(t('ed.lien'))}</h3><form class="form-grid" data-le>
+      <div class="f"><label>Type</label><select name="type">${['mortgage', 'heloc', 'judgment', 'hoa', 'mechanic', 'irs', 'child_support', 'tax', 'other'].map(x => `<option ${x === l.type ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="f"><label>${esc(t('l.holder'))}</label><input name="holder" value="${esc(l.holder || '')}"></div>
+      <div class="f"><label>${esc(t('l.amount'))}</label><input name="amount" type="number" step="any" value="${esc(l.amount ?? '')}"></div>
+      <div class="f"><label>Recorded</label><input name="recorded" type="date" value="${esc(l.recorded || '')}"></div>
+      <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('s.save'))}</button></div></form>`, (box, close) => {
+      box.querySelector('[data-le]').onsubmit = async e => { e.preventDefault(); const x = Object.fromEntries(new FormData(e.target)); try { await S.updateLien(p.id, i, { type: x.type, holder: x.holder.trim(), amount: x.amount === '' ? null : +x.amount, recorded: x.recorded || null }); close(); toast(t('toast.saved')) } catch (err) { toast(err.message) } }
+    })
+  })
   dr.querySelectorAll('[data-sms]').forEach(b => b.onclick = () => { closeDrawer(); startConversation(p.id, b.dataset.sms) })
   dr.querySelectorAll('[data-aicall]').forEach(b => b.onclick = () => import('./calls.js').then(m => m.callLeadModal(p, b.dataset.aicall)))
   $('[data-owned]', dr)?.addEventListener('click', () => { closeDrawer(); location.hash = '#/inventory' })

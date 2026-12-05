@@ -221,7 +221,7 @@ export async function addActivity(id, kind, body) {
   const p = parcel(id); if (!p) return
   const a = { id: uid('a'), kind, body, at: new Date().toISOString(), by: userEmail() }
   p.activities = [a, ...(p.activities || [])]
-  if (sb) await sb.from('activities').insert({ parcel_id: id, kind, body })
+  if (sb) { const { data } = await sb.from('activities').insert({ parcel_id: id, kind, body }).select('id').single(); if (data) a.id = data.id }
   persist(); emit()
 }
 export async function addTask(id, title, due) {
@@ -236,6 +236,41 @@ export async function toggleTask(id, taskId) {
   tk.done = !tk.done
   if (sb) await sb.from('tasks').update({ done: tk.done }).eq('id', taskId)
   persist(); emit()
+}
+// Undo and fix on a property: remove a phone, a lien, a task or a note entered by mistake; fix a lien; delete the property.
+export async function removeContact(id, value) {
+  const p = parcel(id); if (!p) return
+  if (sb && isUuid(id)) { const { error } = await sb.from('contacts').delete().eq('parcel_id', id).eq('value', value); if (error) throw error }
+  p.contacts = (p.contacts || []).filter(c => c.value !== value)
+  persist(); emit()
+}
+export async function updateLien(id, idx, patch) {
+  const p = parcel(id); const l = p?.liens?.[idx]; if (!l) return
+  if (sb && isUuid(l.id)) { const { error } = await sb.from('liens').update({ lien_type: patch.type ?? l.type, holder: patch.holder ?? l.holder, amount: patch.amount ?? l.amount, recorded_date: (patch.recorded ?? l.recorded) || null }).eq('id', l.id); if (error) throw error }
+  Object.assign(l, patch); enrich(p); persist(); emit()
+}
+export async function removeLien(id, idx) {
+  const p = parcel(id); const l = p?.liens?.[idx]; if (!l) return
+  if (sb && isUuid(id)) {
+    let q = sb.from('liens').delete()
+    q = isUuid(l.id) ? q.eq('id', l.id) : q.eq('parcel_id', id).eq('lien_type', l.type).eq('holder', l.holder || '')
+    const { error } = await q; if (error) throw error
+  }
+  p.liens = p.liens.filter((_, i) => i !== idx); enrich(p); persist(); emit()
+}
+export async function removeTask(id, taskId) {
+  const p = parcel(id); if (!p) return
+  if (sb && isUuid(taskId)) { const { error } = await sb.from('tasks').delete().eq('id', taskId); if (error) throw error }
+  p.tasks = (p.tasks || []).filter(x => x.id !== taskId); persist(); emit()
+}
+export async function removeActivity(id, actId) {
+  const p = parcel(id); if (!p) return
+  if (sb && isUuid(actId)) { const { error } = await sb.from('activities').delete().eq('id', actId); if (error) throw error }
+  p.activities = (p.activities || []).filter(x => x.id !== actId); persist(); emit()
+}
+export async function deleteParcel(id) {
+  if (sb && isUuid(id)) { const { error } = await sb.from('parcels').delete().eq('id', id); if (error) throw error }
+  db.parcels = db.parcels.filter(p => p.id !== id); persist(); emit()
 }
 export async function addContacts(id, contacts) {
   const p = parcel(id); if (!p) return
@@ -441,7 +476,7 @@ export function enrichFromEpcad(rows) {
 export async function addLien(id, lien) {
   const p = parcel(id); if (!p) return
   p.liens = [...(p.liens || []), lien]; enrich(p)
-  if (sb && isUuid(id)) await sb.from('liens').insert({ parcel_id: id, lien_type: lien.type, holder: lien.holder, amount: lien.amount, recorded_date: lien.recorded || null })
+  if (sb && isUuid(id)) { const { data } = await sb.from('liens').insert({ parcel_id: id, lien_type: lien.type, holder: lien.holder, amount: lien.amount, recorded_date: lien.recorded || null }).select('id').single(); if (data) lien.id = data.id }
   persist(); emit()
 }
 export async function addTaxes(id, rows) {
@@ -588,9 +623,9 @@ function fromRow(r) {
     yearBuilt: r.year_built, sqft: r.sqft, beds: r.beds, baths: r.baths, lot: r.lot_sqft, marketValue: +r.market_value || 0, lastDeedDate: r.last_deed_date, lastSalePrice: r.last_sale_price,
     vacant: r.vacant, photos: r.photos || [], tags: r.tags || [], homestead: (r.tags || []).includes('homestead'), over65: (r.tags || []).includes('over65'), valueEstimated: (r.tags || []).includes('value_est'), status: r.status, notes: r.notes || '', source: r.source, demo: r.demo,
     owners: (r.owners || []).map(o => ({ id: o.id, name: o.name, mailing: o.mailing_address, mailingCity: o.mailing_city, mailingState: o.mailing_state, mailingZip: o.mailing_zip, absentee: o.is_absentee, deceased: o.deceased })),
-    contacts: (r.contacts || []).map(c => ({ kind: c.kind, value: c.value, phoneType: c.phone_type, dnc: c.dnc, litigator: c.litigator, confidence: c.confidence, provider: c.provider })),
+    contacts: (r.contacts || []).map(c => ({ id: c.id, kind: c.kind, value: c.value, phoneType: c.phone_type, dnc: c.dnc, litigator: c.litigator, confidence: c.confidence, provider: c.provider })),
     foreclosure: f ? { id: f.id, saleDate: f.sale_date, saleWindow: f.sale_time_window, saleLocation: f.sale_location, filingDate: f.filing_date, trustees: f.trustees || [], mortgagee: f.mortgagee, servicer: f.servicer, originalLoan: +f.original_loan_amount || null, dotDate: f.deed_of_trust_date, estBalance: +f.est_loan_balance || null, instrument: f.instrument_number, attorney: f.attorney_firm, outcome: f.outcome, sourceUrl: f.source_url || null } : null,
-    liens: (r.liens || []).map(l => ({ type: l.lien_type, holder: l.holder, amount: +l.amount, recorded: l.recorded_date, source: l.instrument_number || null })),
+    liens: (r.liens || []).map(l => ({ id: l.id, type: l.lien_type, holder: l.holder, amount: +l.amount, recorded: l.recorded_date, source: l.instrument_number || null })),
     taxes: (r.tax_bills || []).map(x => ({ entity: x.entity, year: x.tax_year, amount: +x.amount_due, delinquent: x.delinquent })),
     activities: (r.activities || []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(a => ({ id: a.id, kind: a.kind, body: a.body, at: a.created_at })),
     tasks: (r.tasks || []).map(t => ({ id: t.id, title: t.title, due: t.due_on, done: t.done })),

@@ -1225,3 +1225,6 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .lead-secs button b { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgba(212,168,67,.15); color: var(--gold, #d4a843); }
 .lead-secs button.on { border-color: var(--gold, #d4a843); box-shadow: 0 0 0 1px var(--gold, #d4a843) inset; }
 .kb-undo { margin-left: auto; padding: 2px 8px; font-size: 11.5px; }
+.x-del { background: none; border: 0; color: var(--muted, #8f897d); cursor: pointer; font-size: 12px; padding: 2px 5px; border-radius: 6px; line-height: 1; }
+.x-del:hover, .x-del.on { color: var(--bad, #c0392b); background: rgba(192,57,43,.08); }
+.log-item { position: relative; } .log-item .x-del { margin-left: auto; align-self: flex-start; }
