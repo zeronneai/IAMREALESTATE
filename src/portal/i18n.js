@@ -685,7 +685,7 @@ const D = {
   'va.open': ['Opens', 'Abre'], 'va.close': ['Closes', 'Cierra'],
   'va.day0': ['Sun', 'Dom'], 'va.day1': ['Mon', 'Lun'], 'va.day2': ['Tue', 'Mar'], 'va.day3': ['Wed', 'Mié'], 'va.day4': ['Thu', 'Jue'], 'va.day5': ['Fri', 'Vie'], 'va.day6': ['Sat', 'Sáb'],
   'msg.call_in': ['Incoming call', 'Llamada entrante'], 'msg.call_out': ['Call', 'Llamada'], 'msg.call_view': ['See call', 'Ver llamada'], 'msg.call_ai': ['answered by the AI', 'la contestó la IA'], 'msg.call_team': ['answered by the team', 'la contestó el equipo'],
-  'va.notes': ['Extra instructions', 'Instrucciones extra'],
+  'va.notes': ["Ava's script and instructions", 'Guion e instrucciones de Ava'], 'va.notes_lead': ['Paste here exactly what Ava should say and the questions to ask. She follows this on calls and texts, and it takes priority over the default questions.', 'Pega aquí exactamente lo que Ava debe decir y las preguntas que debe hacer. Lo sigue en llamadas y textos, y tiene prioridad sobre las preguntas de siempre.'],
   'va.notes_ph': ['Example: we also buy land and mobile homes; we close in 7 days.', 'Ejemplo: también compramos terrenos y casas móviles; cerramos en 7 días.'],
   'va.test': ['Talk to your agent', 'Habla con tu agente'],
   'va.test_lead': ['Press the button and talk with your microphone, like a seller calling in. Works best in Chrome.', 'Presiona el botón y habla con tu micrófono, como si fueras un vendedor llamando. Funciona mejor en Chrome.'],

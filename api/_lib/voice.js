@@ -37,7 +37,7 @@ Rules:
 - If they want a person, say you will have someone call them back${c.transfer ? ' or that you can transfer them now' : ''}, collect their callback info, and wrap up.
 - If they are not interested or ask not to be contacted, apologize, confirm they will not be contacted again, and end politely.
 - Office hours: ${c.hours}.
-${c.notes ? `Extra notes from the company: ${c.notes}\n` : ''}When the conversation is complete (you have what you need, or they want to end), say a short goodbye and put the token [END] at the very end.`
+${c.notes ? `The company's own script and instructions (follow them; when they say what to ask or how to answer, they take priority over the default questions above):\n${String(c.notes).slice(0, 6000)}\n` : ''}When the conversation is complete (you have what you need, or they want to end), say a short goodbye and put the token [END] at the very end.`
 }
 
 export async function claude({ system, messages, max = 220, model }) {

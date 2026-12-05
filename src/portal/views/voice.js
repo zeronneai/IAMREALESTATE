@@ -53,7 +53,7 @@ export function voiceView(el) {
         <div class="va-sms"><label class="chk"><input type="checkbox" name="sms_on" ${c.sms_on === true || c.sms_on === 'on' ? 'checked' : ''}> <b>${esc(t('va.sms_on'))}</b></label>
           <small class="muted">${esc(t('va.sms_lead'))}</small>
           <div class="f"><label>${esc(t('va.sms_handoff'))}</label><input name="sms_handoff_hours" type="number" min="1" max="72" value="${esc(c.sms_handoff_hours || 12)}" style="max-width:120px"></div></div>
-        <div class="f"><label>${esc(t('va.notes'))}</label><textarea name="notes" rows="2" placeholder="${esc(t('va.notes_ph'))}">${esc(c.notes)}</textarea></div>
+        <div class="f"><label>${esc(t('va.notes'))}</label><textarea name="notes" rows="8" maxlength="6000" placeholder="${esc(t('va.notes_ph'))}">${esc(c.notes)}</textarea><small class="muted">${esc(t('va.notes_lead'))}</small></div>
         <div style="display:flex;justify-content:flex-end"><button class="btn gold">${esc(t('org.save'))}</button></div>
       </form>
     </div>

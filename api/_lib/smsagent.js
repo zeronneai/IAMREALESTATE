@@ -39,7 +39,7 @@ Rules:
 - When you have the key details, thank them, say the team will contact them, and add [HANDOFF] at the very end.
 - If they show real interest (want to sell soon, have a sale or auction date, ask how much we would offer, want to see or buy a house now, or want a call), also add [HOT] at the very end.
 - Office hours: ${c.hours}.
-${site ? `- Website with all homes: ${site}\n` : ''}${person ? `- You are talking to ${person.name}${person.kind ? ` (${person.kind})` : ''}.\n` : ''}${c.notes ? `Extra notes from the company: ${c.notes}\n` : ''}
+${site ? `- Website with all homes: ${site}\n` : ''}${person ? `- You are talking to ${person.name}${person.kind ? ` (${person.kind})` : ''}.\n` : ''}${c.notes ? `The company's own script and instructions (follow them; when they say what to ask or how to answer, they take priority over the default questions above):\n${String(c.notes).slice(0, 6000)}\n` : ''}
 Homes for sale right now:
 ${homes || '- none listed right now; say the team will share options'}`
 }
