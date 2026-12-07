@@ -6,8 +6,8 @@ import { siteOrg } from './_lib/pay.js'
 import { alertTeam } from './_lib/calls.js'
 import { pushOrg } from './_lib/push.js'
 
-const KIND = { cash_offer: 'seller', management: 'seller', rental: 'renter', investor: 'investor', contact: 'other', tour: 'buyer', buyer: 'buyer', home: 'buyer' }
-const LABEL = { cash_offer: 'Cash offer request', management: 'Property management request', rental: 'Rental application', investor: 'Investor sign up', contact: 'Contact form', tour: 'Home tour request', buyer: 'Buyer inquiry', home: 'Home inquiry' }
+const KIND = { foreclosure_help: 'seller', cash_offer: 'seller', management: 'seller', rental: 'renter', investor: 'investor', contact: 'other', tour: 'buyer', buyer: 'buyer', home: 'buyer' }
+const LABEL = { foreclosure_help: 'Foreclosure help request', cash_offer: 'Cash offer request', management: 'Property management request', rental: 'Rental application', investor: 'Investor sign up', contact: 'Contact form', tour: 'Home tour request', buyer: 'Buyer inquiry', home: 'Home inquiry' }
 const SKIP = new Set(['type', 'lang', 'page', 'submittedAt', 'name', 'phone', 'email', 'sms_consent', 'website', 'company_fax'])
 const clean = v => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 500)
 
@@ -39,7 +39,7 @@ export default async function handler(req, res) {
   if (person) {
     await db.rest(`people?id=eq.${person.id}`, { method: 'PATCH', body: JSON.stringify({ notes: [person.notes, summary].filter(Boolean).join('\n\n').slice(-8000), tags: [...new Set([...(person.tags || []), 'website', type])], last_activity: now, updated_at: now, ...(email ? { email } : {}) }) })
   } else {
-    const r = await db.rest('people', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ org_id: org.id, first_name: first, last_name: rest.join(' ') || null, name, phone, email, kind: KIND[type], stage: 'New Lead', source: 'Website', tags: ['website', type], notes: summary, last_activity: now }) })
+    const r = await db.rest('people', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ org_id: org.id, first_name: first, last_name: rest.join(' ') || null, name, phone, email, kind: KIND[type], stage: 'New Lead', source: 'Website', tags: ['website', type, ...(type === 'foreclosure_help' ? ['foreclosure'] : [])], notes: summary, last_activity: now }) })
     person = (await r.json().catch(() => []))?.[0] || null
   }
 
@@ -69,7 +69,8 @@ export default async function handler(req, res) {
     const host = req.headers['x-forwarded-host'] || req.headers.host
     const brief = [`- ${name} just filled the ${LABEL[type].toLowerCase()} form on the website.`, phone && `- Phone: ${phone.replace(/^\+1/, '').split('').join(' ')}.`, ...details.slice(0, 6).map(d => `- ${d}.`), texted ? '- We already texted them a thank-you.' : '- They did not get a text yet.', '- It is in the portal, under Contacts and Conversations.'].filter(Boolean).join('\n')
     const sms = `New website lead: ${name}${phone ? ' ' + phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : ''}, ${LABEL[type].toLowerCase()}${details[0] ? ' (' + details.slice(0, 2).join(', ') + ')' : ''}. It is in Contacts.`
-    await alertTeam({ db, host, orgId: org.id, peer, reason: `New website lead: ${LABEL[type].toLowerCase()}.`, brief, kind: 'leads', sms })
+    const urgent = type === 'foreclosure_help' ? ' URGENT, homeowner asking for foreclosure help' + (b.auction_date ? ` (auction ${clean(b.auction_date)})` : '') + '.' : ''
+    await alertTeam({ db, host, orgId: org.id, peer, reason: `New website lead: ${LABEL[type].toLowerCase()}.${urgent}`, brief, kind: 'leads', sms: sms + urgent })
   } catch { /* alerts are best effort */ }
 
   return res.status(200).json({ ok: true, id: person?.id || null, texted })

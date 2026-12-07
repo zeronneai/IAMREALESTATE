@@ -79,6 +79,7 @@
     <nav class="nav-links" aria-label="Primary">
       <a href="#homes" data-i18n="nav.buy">Buy</a>
       <a href="#sell" data-i18n="nav.sell">Sell</a>
+      <a href="#help" data-i18n="nav.help">Foreclosure help</a>
       <a href="#invest" data-i18n="nav.invest">Invest</a>
       <a href="#manage" data-i18n="nav.manage">Manage &amp; Rent</a>
       <a href="#tour" data-i18n="nav.tour">3D Tour</a>
@@ -380,6 +381,55 @@
           </div>
         </form>
         <div class="netsheet" id="netsheet" hidden aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- FORECLOSURE ASSISTANCE -->
+    <section class="sell fhelp" id="help" aria-labelledby="help-title">
+      <div class="sell-intro">
+        <p class="eyebrow"><span class="dot"></span><span data-i18n="help.eyebrow">Foreclosure assistance program</span></p>
+        <h2 id="help-title" class="display" data-i18n-html="help.title">Behind on payments? <em>You still have options.</em></h2>
+        <p class="lede" data-i18n="help.lede">If you received a notice, missed payments or have an auction date, talk to us before it is too late. We review your situation for free and explain every option, from catching up to selling on your terms.</p>
+        <ul class="ticks">
+          <li data-i18n="help.t1">Free, confidential consultation</li>
+          <li data-i18n="help.t2">Options before the auction date: reinstatement, payment plan, sale or a partnership that keeps your credit safer</li>
+          <li data-i18n="help.t3">Local El Paso team, in English or Spanish</li>
+        </ul>
+      </div>
+      <div class="offer card-dark">
+        <form id="helpForm" data-lead="foreclosure_help" novalidate><input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
+          <fieldset class="step">
+            <legend data-i18n="help.form">Request a free consultation</legend>
+            <label class="field"><span data-i18n="form.name">Full name</span><input name="name" type="text" autocomplete="name" required /></label>
+            <div class="row2">
+              <label class="field"><span data-i18n="form.phone">Phone</span><input name="phone" type="tel" autocomplete="tel" required /></label>
+              <label class="field"><span data-i18n="form.email">Email</span><input name="email" type="email" autocomplete="email" /></label>
+            </div>
+            <label class="field"><span data-i18n="path.address">Property address</span><input name="address" type="text" data-i18n-ph="path.addressPh" placeholder="Street, city, ZIP" /></label>
+            <div class="row2">
+              <label class="field"><span data-i18n="help.situation">Your situation</span>
+                <select name="situation">
+                  <option value="behind" data-i18n="help.s1">Behind on payments</option>
+                  <option value="notice" data-i18n="help.s2">Received a foreclosure notice</option>
+                  <option value="auction" data-i18n="help.s3">Auction date scheduled</option>
+                  <option value="other" data-i18n="help.s4">Other / not sure</option>
+                </select>
+              </label>
+              <label class="field"><span data-i18n="help.auction">Auction date (if known)</span><input name="auction_date" type="date" /></label>
+            </div>
+            <label class="field"><span data-i18n="help.best">Best time to call</span>
+              <select name="best_time">
+                <option value="morning" data-i18n="help.b1">Morning</option>
+                <option value="afternoon" data-i18n="help.b2">Afternoon</option>
+                <option value="evening" data-i18n="help.b3">Evening</option>
+              </select>
+            </label>
+            <label class="field"><span data-i18n="help.msg">Anything we should know? (optional)</span><textarea name="message" rows="3"></textarea></label>
+            <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span data-i18n-html="form.sms">I agree to receive text messages from I AM Real Estate.</span></label>
+          </fieldset>
+          <div class="offer-nav"><span></span><button type="submit" class="btn btn-gold"><span data-i18n="help.cta">Request my consultation</span> <span aria-hidden="true">→</span></button></div>
+          <p class="fine" data-i18n="help.fine">We are a real estate company, not a law firm or a lender. For legal advice about your case, talk to an attorney.</p>
+        </form>
       </div>
     </section>
 

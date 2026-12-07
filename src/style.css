@@ -548,3 +548,8 @@ footer .mark-img { height: 30px; }
 .lm-lead input[name=name],.lm-lead input[name=phone]{padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit}
 .lm-lead .sms-ok{font-size:11px;opacity:.8}
 @media(max-width:560px){.lm-lead-row{grid-template-columns:1fr}}
+
+/* Foreclosure assistance program */
+.fhelp { border-top: 1px solid rgba(212,168,67,.18); }
+.fhelp textarea { width: 100%; resize: vertical; font: inherit; }
+.fhelp .fine { margin: 12px 0 0; font-size: 12px; opacity: .65; line-height: 1.5; }
