@@ -144,6 +144,9 @@ export async function savePhones(db, parcel, r) {
 export async function researchParcels(db, parcels, { trace = true } = {}) {
   const recs = parcels.filter(p => p.address).map(p => ({ id: p.id, address: p.address, city: p.city, state: p.state, zip: p.zip }))
   const found = await lookupMany(recs)
+  // Not one home found in a batch of several: the account is out of credit or failing, not "no record".
+  // Nothing is stamped, so these homes stay in line for the next run.
+  if (found.length >= 3 && !found.some(x => x.ok)) throw new Error('property database returned no homes (check the account balance)')
   let saved = 0, phones = 0, missing = 0
   for (const x of found) {
     const p = parcels.find(q => q.id === x.id)
