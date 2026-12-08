@@ -13,8 +13,9 @@ export const LISTINGS = [
   { id: 'L8', type: 'sale', area: 'Socorro', street: '0000 Valle Dorado Rd (Demo)', price: 389000, beds: 4, baths: 3, sqft: 2400, year: 2018, img: ['ext5', 'int-living', 'int-kitchen', 'int-bath'], tour: true, house: { style: 'pueblo', courtyard: true, pergola: true, casita: true, rv: true, yard: 14 }, es: 'Estilo pueblo en lote grande con casita y espacio para RV.', en: 'Pueblo-style home on a large lot with casita and RV pad.' },
 ]
 
-// Real homes published from the portal (Inventory > Public) replace the samples when there are any.
-let ACTIVE = LISTINGS
+// Only real homes published from the portal (Portfolio > Website listing). No sample homes on the live site.
+let ACTIVE = []
+export let PORTFOLIO = []
 const imgSrc = s => (/^(https?:|data:)/.test(s) ? s : `/img/${s}.webp`)
 const money = n => '$' + Math.round(n).toLocaleString('en-US')
 const typeLabel = ty => t(ty === 'rent' ? 'type.rent' : ty === 'multi' ? 'type.multi' : 'type.sale')
@@ -25,7 +26,7 @@ export function initListings({ onTour }) {
   const count = document.getElementById('listCount')
   const modal = document.getElementById('listingModal')
   const body = document.getElementById('lmBody')
-  let current = null
+  let current = null, loaded = false
 
   function filtered() {
     const f = new FormData(form)
@@ -36,12 +37,14 @@ export function initListings({ onTour }) {
   function render() {
     const list = filtered()
     count.textContent = t('homes.count', { n: list.length })
+    const empty = document.getElementById('homesEmpty'); if (empty) empty.hidden = !!ACTIVE.length || !loaded
+    if (!ACTIVE.length) { grid.innerHTML = loaded ? '' : `<p class="empty">${t('homes.loading')}</p>`; return }
     grid.innerHTML = list.length ? list.map((l, i) => `
       <article class="lcard" style="--i:${i}">
         <button type="button" class="lcard-btn" data-id="${l.id}" aria-label="${t('homes.view')}: ${l.street}">
           <div class="lcard-img"><img src="${imgSrc(l.img[0])}" alt="" loading="lazy" width="800" height="533" />
             ${l.real ? '' : `<span class="tag-demo mono">${t('homes.sample')}</span>`}
-            ${l.tour ? `<span class="tag-3d"><span class="pulse"></span>${t('homes.tour3d')}</span>` : ''}
+            ${l.tourUrl ? `<span class="tag-3d"><span class="pulse"></span>${t('homes.tour3d')}</span>` : ''}
           </div>
           <div class="lcard-body">
             <div class="lcard-top"><span class="lprice">${priceLabel(l)}</span><span class="ltype">${typeLabel(l.type)}</span></div>
@@ -87,18 +90,21 @@ export function initListings({ onTour }) {
           ${l.year ? `<div><dt>${getLang() === 'es' ? 'Año' : 'Built'}</dt><dd>${l.year}</dd></div>` : ''}
         </dl>
         <p>${getLang() === 'es' ? l.es : l.en}</p>
+        ${l.type === 'rent' && l.deposit ? `<div class="lm-pay"><span>${t('lm.deposit')}</span><strong>${money(l.deposit)}</strong></div>` : ''}
         ${l.type !== 'rent' && hasTerms(l) ? termsBox(l) : ''}
         ${l.type !== 'rent' && l.price && !hasTerms(l) ? `<div class="lm-pay"><span>${t('lm.est')}</span><strong>${money(payment(l.price))}${t('homes.mo')}</strong><small>${t('lm.estD')}</small></div>` : ''}
         <div class="lm-actions">
-          ${l.tour ? `<button type="button" class="btn btn-gold" id="lmTour">${t('lm.tour')} <span aria-hidden="true">→</span></button>` : ''}
-          <a class="btn btn-ghost-dark" href="tel:${l.type === 'rent' ? '+19154653384' : '+19152062916'}">${t('lm.sched')}</a>
+          ${l.tourUrl ? `<button type="button" class="btn btn-gold" id="lmTour">${t('lm.tour')} <span aria-hidden="true">→</span></button>` : ''}
+          <a class="btn btn-ghost-dark" href="tel:${l.type === 'rent' ? '+19153483560' : '+19152680716'}">${t('lm.call')} ${l.type === 'rent' ? '915 348 3560' : '915 268 0716'}</a>
         </div>
         <form class="lm-lead" id="lmLead" autocomplete="on">
-          <b>${getLang() === 'es' ? '¿Te interesa esta casa? Te contactamos.' : 'Interested in this home? We will reach out.'}</b>
+          <b>${t('lm.showing')}</b>
           <input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
           <div class="lm-lead-row"><input name="name" required placeholder="${getLang() === 'es' ? 'Nombre' : 'Name'}" autocomplete="name" /><input name="phone" required type="tel" placeholder="${getLang() === 'es' ? 'Teléfono' : 'Phone'}" autocomplete="tel" /></div>
+          <div class="lm-lead-row"><input name="appt_date" type="date" data-apptdate aria-label="${t('ap.date')}" /><select name="appt_time" data-appttime aria-label="${t('ap.time')}"><option value="">${t('ap.any')}</option></select></div>
+          <div class="lm-lead-row"><select name="showing_type" aria-label="${t('lm.how')}"><option value="in_person">${t('lm.in_person')}</option><option value="video">${t('lm.video')}</option></select></div>
           <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span>${t('form.sms')}</span></label>
-          <button type="submit" class="btn btn-gold">${getLang() === 'es' ? 'Quiero información' : 'Send me info'}</button>
+          <button type="submit" class="btn btn-gold">${t('lm.book')}</button>
         </form>
         ${l.real ? '' : `<p class="fineprint">${t('lm.note')}</p>`}
       </div>`
@@ -110,10 +116,16 @@ export function initListings({ onTour }) {
       e.preventDefault(); const f = e.currentTarget; const d = Object.fromEntries(new FormData(f).entries())
       if (!d.name?.trim() || !d.phone?.trim()) return toast(t('form.err'))
       const btn = f.querySelector('[type=submit]'); btn.disabled = true
-      const r = await submitLead(l.type === 'rent' ? 'rental' : 'home', { ...d, property: l.street, price: l.price || '' })
+      const r = await submitLead('showing', { ...d, listing: l.street, listing_id: l.real ? l.id : '', price: l.price || '', listing_type: l.type })
       btn.disabled = false; toast(r.ok ? t('form.sent') : t('form.fail')); if (r.ok) f.reset()
     })
-    body.querySelector('#lmTour')?.addEventListener('click', () => { modal.close(); onTour && onTour(l) })
+    window.__fillAppt?.(body)
+    body.querySelector('#lmTour')?.addEventListener('click', () => {
+      // The listing's own 3D tour (Matterport or similar), full screen inside the page.
+      const ov = document.createElement('div'); ov.className = 'tour-ov'
+      ov.innerHTML = `<button type="button" class="tour-x" aria-label="Close">×</button><iframe src="${l.tourUrl.replace(/"/g, '')}" allow="fullscreen; xr-spatial-tracking; gyroscope; accelerometer" allowfullscreen></iframe>`
+      ov.querySelector('.tour-x').onclick = () => ov.remove(); document.body.append(ov)
+    })
     if (!modal.open) modal.showModal()
   }
   grid.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) open(b.dataset.id) })
@@ -122,14 +134,15 @@ export function initListings({ onTour }) {
   onLang(() => { render(); if (modal.open && current) open(current.id) })
   render()
   fetch('/api/listings').then(r => (r.ok ? r.json() : null)).then(j => {
+    loaded = true
+    PORTFOLIO = j?.portfolio || []; window.dispatchEvent(new Event('portfolio'))
     const real = (j?.listings || []).filter(x => x.photos?.length)
-    if (!real.length) return
-    const fine = document.querySelector('[data-i18n="homes.fine"]'); if (fine) fine.hidden = true
-    ACTIVE = real.map(x => ({ ...x, real: true, tour: false, img: x.photos, street: x.street, area: x.area || 'El Paso' }))
+    if (!real.length) return render()
+    ACTIVE = real.map(x => ({ ...x, real: true, tour: !!x.tourUrl, img: x.photos, street: x.street, area: x.area || 'El Paso' }))
     const sel = form.area, have = new Set([...sel.options].map(o => o.value))
     ACTIVE.forEach(l => { if (!have.has(l.area)) { sel.add(new Option(l.area, l.area)); have.add(l.area) } })
     render()
-  }).catch(() => {})
+  }).catch(() => { loaded = true; render() })
 
   return {
     setFilters({ type, area, max }) {

@@ -66,10 +66,6 @@
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
   <div class="grain" aria-hidden="true"></div>
 
-  <!-- Proposal ribbon: remove before going live -->
-  <div class="ribbon" role="note">
-    <span data-i18n="ribbonA">Proposal preview by</span> <span class="pra-mark" aria-label="Purple Roots Agency">PURPLE ROOTS</span> <span data-i18n="ribbonB">· Sample listings and figures are for demonstration only</span>
-  </div>
 
   <header class="nav" id="top">
     <a href="#top" class="brand" aria-label="I AM Real Estate home">
@@ -77,14 +73,12 @@
       <span class="brand-word">Real&nbsp;Estate</span>
     </a>
     <nav class="nav-links" aria-label="Primary">
-      <a href="#homes" data-i18n="nav.buy">Buy</a>
-      <a href="#sell" data-i18n="nav.sell">Sell</a>
+      <a href="#homes" data-i18n="nav.buysell">Buy &amp; Sell</a>
       <a href="#help" data-i18n="nav.help">Foreclosure help</a>
       <a href="#invest" data-i18n="nav.invest">Invest</a>
-      <a href="#manage" data-i18n="nav.manage">Manage &amp; Rent</a>
-      <a href="#tour" data-i18n="nav.tour">3D Tour</a>
-      <a href="#about" data-i18n="nav.about">About</a>
-      <a href="/pay/" data-i18n="nav.pay">Payments</a>
+      <a href="#manage" data-i18n="nav.manage">Rentals &amp; Management</a>
+      <a href="#portfolio" data-i18n="nav.portfolio">Our Portfolio</a>
+      <a href="#payments" data-i18n="nav.payments">Payments</a>
     </nav>
     <div class="nav-actions">
       <div class="lang" role="group" aria-label="Language">
@@ -165,8 +159,8 @@
         <img src="/img/hero.webp" alt="" width="1600" height="1067" fetchpriority="high" />
         <figcaption class="hero-chip glass">
           <span class="pulse"></span>
-          <span><strong data-i18n="hero.chipT">Walk it in 3D</strong><br/><small data-i18n="hero.chipS">Every listing, any device</small></span>
-          <a href="#tour" class="chip-link" data-i18n="hero.chipCta">Open tour</a>
+          <span><strong data-i18n="hero.chipT2">Tour before you visit</strong><br/><small data-i18n="hero.chipS2">Photos, 3D tours and live video showings</small></span>
+          <a href="#homes" class="chip-link" data-i18n="hero.chipCta2">See homes</a>
         </figcaption>
         <div class="hero-stat glass">
           <span class="big">$8M+</span>
@@ -179,92 +173,19 @@
     <section class="paths" aria-label="Services">
       <ol class="path-grid">
         <li class="pcard"><a href="#homes"><span class="pnum">01</span><h3 data-i18n="svc.buy.t">Buy</h3><p data-i18n="svc.buy.d">Homes across El Paso, Socorro and Horizon. Tour in 3D before you drive over.</p><span class="pphone mono">915 268 0716</span></a></li>
-        <li class="pcard"><a href="#sell"><span class="pnum">02</span><h3 data-i18n="svc.sell.t">Sell</h3><p data-i18n="svc.sell.d">A cash offer in days or a full listing for top dollar. See both numbers side by side.</p><span class="pphone mono">915 348 3560</span></a></li>
+        <li class="pcard"><a href="#sell"><span class="pnum">02</span><h3 data-i18n="svc.sell.t">Sell</h3><p data-i18n="svc.sell.d">A cash offer in days or a full listing for top dollar. See both numbers side by side.</p><span class="pphone mono">915 336 2915</span></a></li>
         <li class="pcard"><a href="#invest"><span class="pnum">03</span><h3 data-i18n="svc.inv.t">Invest &amp; JV</h3><p data-i18n="svc.inv.d">Flips, rentals, multi-family and commercial. Partner with limited capital.</p><span class="pphone mono">915 206 2916</span></a></li>
         <li class="pcard"><a href="#manage"><span class="pnum">04</span><h3 data-i18n="svc.man.t">Manage</h3><p data-i18n="svc.man.d">Full-service property management: tenants, rent, repairs and reporting.</p><span class="pphone mono">915 465 3384</span></a></li>
-        <li class="pcard"><a href="#manage"><span class="pnum">05</span><h3 data-i18n="svc.rent.t">Rent</h3><p data-i18n="svc.rent.d">Find your next home to rent and apply online in minutes.</p><span class="pphone mono">915 465 3384</span></a></li>
+        <li class="pcard"><a href="#manage"><span class="pnum">05</span><h3 data-i18n="svc.rent.t">Rent</h3><p data-i18n="svc.rent.d">Find your next home to rent and apply online in minutes.</p><span class="pphone mono">915 348 3560</span></a></li>
       </ol>
-    </section>
-
-    <!-- 3D TOUR -->
-    <section class="tour" id="tour" aria-labelledby="tour-title">
-      <div class="section-head light">
-        <p class="eyebrow"><span class="dot"></span><span data-i18n="tour.eyebrow">Immersive tour</span></p>
-        <h2 id="tour-title" class="display" data-i18n-html="tour.title">Walk the house <em>before</em> the showing.</h2>
-        <p class="lede" data-i18n="tour.lede">Spin the dollhouse, jump into any room, measure it, switch the light from noon to night and stage it with furniture. Buyers from Juárez, Fort Bliss or out of state can shortlist homes without the drive.</p>
-      </div>
-
-      <div class="tour-switch" id="tourSwitch" role="group" aria-label="Choose a home"></div>
-
-      <div class="tour-stage" id="tourStage">
-        <canvas id="tourCanvas" aria-label="Interactive 3D model of a sample home" role="img"></canvas>
-        <div class="tour-pins" id="tourPins" aria-hidden="false"></div>
-
-        <div class="tour-top">
-          <div class="tour-left"><div class="tour-badge glass"><span class="mono" id="tourBadge">DEMO MODEL</span></div>
-          <div class="seg glass" id="floorSeg" role="group" aria-label="Floor" hidden>
-            <button type="button" data-floor="0" aria-pressed="true" data-i18n="tour.f1">1st floor</button>
-            <button type="button" data-floor="1" aria-pressed="false" data-i18n="tour.f2">2nd floor</button>
-          </div></div>
-          <div class="seg glass" role="group" aria-label="Lighting">
-            <button type="button" data-light="day" aria-pressed="true" data-i18n="tour.day">Day</button>
-            <button type="button" data-light="sunset" aria-pressed="false" data-i18n="tour.sunset">Sunset</button>
-            <button type="button" data-light="night" aria-pressed="false" data-i18n="tour.night">Night</button>
-          </div>
-        </div>
-
-        <div class="tour-bottom">
-          <div class="rooms glass" id="roomBar" role="group" aria-label="Rooms">
-            <button type="button" data-room="overview" class="active" data-i18n="room.overview">Dollhouse</button>
-          </div>
-          <div class="tour-tools glass">
-            <label class="switch"><input type="checkbox" id="stageToggle" checked /><span class="track"></span><span data-i18n="tour.staging">Virtual staging</span></label>
-            <button type="button" class="btn btn-ghost btn-sm" id="walkToggle" aria-pressed="false"><span data-i18n="tour.walk">Walk mode</span></button>
-          </div>
-        </div>
-
-        <div class="measure glass" id="measure" hidden>
-          <span class="m-label mono" data-i18n="tour.measure">ROOM SIZE</span>
-          <strong id="mName">Living</strong>
-          <span id="mDims" class="mono">23' x 19.7'</span>
-          <span id="mArea" class="m-sub"></span>
-        </div>
-
-        <div class="walk-pad" id="walkPad" hidden>
-          <button type="button" data-move="f" aria-label="Forward">▲</button>
-          <button type="button" data-move="l" aria-label="Left">◀</button>
-          <button type="button" data-move="b" aria-label="Back">▼</button>
-          <button type="button" data-move="r" aria-label="Right">▶</button>
-        </div>
-        <p class="walk-hint glass" id="walkHint" hidden data-i18n="tour.walkHint">Drag to look · WASD or arrows to move</p>
-        <div class="tour-loading" id="tourLoading"><span class="spinner"></span><span data-i18n="tour.loading">Building the house</span></div>
-      </div>
-
-      <div class="tour-notes">
-        <div class="note">
-          <h3 data-i18n="tour.n1t">Real listings, real scans</h3>
-          <p data-i18n="tour.n1d">For every IAM listing this model is replaced by a scanned tour: a Matterport capture or a Gaussian splat shot on a phone. Same buttons, real rooms.</p>
-        </div>
-        <div class="note">
-          <h3 data-i18n="tour.n2t">Measure anything</h3>
-          <p data-i18n="tour.n2d">Click a floor to read room dimensions in feet and meters. Will the king bed fit? Answered before the visit.</p>
-        </div>
-        <div class="note">
-          <h3 data-i18n="tour.n3t">Stage it virtually</h3>
-          <p data-i18n="tour.n3d">Empty flips look cold. Toggle staging to show buyers how the space lives, without renting furniture.</p>
-        </div>
-        <div class="scan-slot" id="scanSlot">
-          <span class="mono" data-i18n="tour.slot">MATTERPORT / SPLAT SLOT</span>
-          <p data-i18n="tour.slotD">Paste a tour link per listing and it embeds here automatically.</p>
-        </div>
-      </div>
     </section>
 
     <!-- LISTINGS -->
     <section class="homes" id="homes" aria-labelledby="homes-title">
       <div class="section-head">
-        <p class="eyebrow"><span class="dot"></span><span data-i18n="homes.eyebrow">Homes</span></p>
+        <p class="eyebrow"><span class="dot"></span><span data-i18n="homes.eyebrow2">Buy &amp; Sell</span></p>
         <h2 id="homes-title" class="display" data-i18n-html="homes.title">Homes worth <em>walking</em> through.</h2>
+        <p class="lede" data-i18n="homes.lede2">Our homes for sale and rent, with photos, prices and financing terms. Pick one and schedule a showing in person or by live video.</p>
       </div>
       <form class="filters" id="filters" aria-label="Filter listings">
         <label class="field"><span data-i18n="path.type">Type</span>
@@ -306,7 +227,7 @@
         <p class="count mono" id="listCount" aria-live="polite"></p>
       </form>
       <div class="grid" id="listingGrid"></div>
-      <p class="fineprint" data-i18n="homes.fine">Sample listings for this proposal. In production this grid is fed by IAM's own inventory and the El Paso MLS (IDX).</p>
+      <div class="homes-empty" id="homesEmpty" hidden><p data-i18n="homes.empty">New homes are being added. Tell us what you are looking for and we will text you the moment one fits.</p><a class="btn btn-gold" href="#contact" data-i18n="homes.empty_cta">Tell us what you need</a></div>
     </section>
 
     <!-- SELL / CASH OFFER -->
@@ -388,13 +309,14 @@
     <section class="sell fhelp" id="help" aria-labelledby="help-title">
       <div class="sell-intro">
         <p class="eyebrow"><span class="dot"></span><span data-i18n="help.eyebrow">Foreclosure assistance program</span></p>
-        <h2 id="help-title" class="display" data-i18n-html="help.title">Behind on payments? <em>You still have options.</em></h2>
-        <p class="lede" data-i18n="help.lede">If you received a notice, missed payments or have an auction date, talk to us before it is too late. We review your situation for free and explain every option, from catching up to selling on your terms.</p>
+        <h2 id="help-title" class="display" data-i18n-html="help.title2">Behind on your mortgage? <em>Let's help you keep your home.</em></h2>
+        <p class="lede" data-i18n="help.lede2">We provide financing options to help homeowners catch up on missed mortgage payments, so you can potentially keep your home. If you received a notice or have an auction date, talk to us today. The consultation is free.</p>
         <ul class="ticks">
           <li data-i18n="help.t1">Free, confidential consultation</li>
-          <li data-i18n="help.t2">Options before the auction date: reinstatement, payment plan, sale or a partnership that keeps your credit safer</li>
+          <li data-i18n="help.t2b">Financing to bring your mortgage current before the auction date</li>
           <li data-i18n="help.t3">Local El Paso team, in English or Spanish</li>
         </ul>
+        <a class="help-call" href="tel:+19153362915"><span data-i18n="help.call">Call us directly</span> <span class="mono">915 336 2915</span></a>
       </div>
       <div class="offer card-dark">
         <form id="helpForm" data-lead="foreclosure_help" novalidate><input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
@@ -417,13 +339,11 @@
               </label>
               <label class="field"><span data-i18n="help.auction">Auction date (if known)</span><input name="auction_date" type="date" /></label>
             </div>
-            <label class="field"><span data-i18n="help.best">Best time to call</span>
-              <select name="best_time">
-                <option value="morning" data-i18n="help.b1">Morning</option>
-                <option value="afternoon" data-i18n="help.b2">Afternoon</option>
-                <option value="evening" data-i18n="help.b3">Evening</option>
-              </select>
-            </label>
+            <p class="appt-t" data-i18n="ap.consult">Schedule your free consultation</p>
+            <div class="row2 appt">
+              <label class="field"><span data-i18n="ap.date">Preferred day</span><input name="appt_date" type="date" data-apptdate /></label>
+              <label class="field"><span data-i18n="ap.time">Preferred time</span><select name="appt_time" data-appttime><option value="" data-i18n="ap.any">Any time, call me</option></select></label>
+            </div>
             <label class="field"><span data-i18n="help.msg">Anything we should know? (optional)</span><textarea name="message" rows="3"></textarea></label>
             <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span data-i18n-html="form.sms">I agree to receive text messages from I AM Real Estate.</span></label>
           </fieldset>
@@ -470,6 +390,7 @@
           </ol>
           <form class="lead-form inv-form" data-lead="investor"><input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
             <h4 data-i18n="jv.apply">Apply as an investor</h4>
+            <p class="inv-contact"><span data-i18n="jv.direct">Or call us:</span> <a href="tel:+19152062916" class="mono">915 206 2916</a></p>
             <div class="row2">
               <label class="field"><span data-i18n="form.name">Full name</span><input name="name" required /></label>
               <label class="field"><span data-i18n="form.phone">Phone</span><input name="phone" type="tel" required /></label>
@@ -493,6 +414,11 @@
                 <option value="commercial" data-i18n="jv.comm">Commercial / industrial</option>
               </select>
             </label>
+            <p class="appt-t" data-i18n="ap.call">Schedule a call with our team</p>
+            <div class="row2 appt">
+              <label class="field"><span data-i18n="ap.date">Preferred day</span><input name="appt_date" type="date" data-apptdate /></label>
+              <label class="field"><span data-i18n="ap.time">Preferred time</span><select name="appt_time" data-appttime><option value="" data-i18n="ap.any">Any time, call me</option></select></label>
+            </div>
             <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span data-i18n-html="form.sms">I agree to receive text messages from I AM Real Estate.</span></label>
             <button class="btn btn-gold" type="submit" data-i18n="jv.send">Request a deal review</button>
           </form>
@@ -517,6 +443,7 @@
               <li data-i18n="man.o3">24/7 maintenance requests with local vendors</li>
               <li data-i18n="man.o4">Listing photos, 3D tours and fast re-leasing</li>
             </ul>
+            <div class="man-links"><span data-i18n="man.pm_call">Property management:</span><a class="mono" href="tel:+19154653384">915 465 3384</a></div>
             <form class="lead-form" data-lead="management"><input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
               <div class="row2">
                 <label class="field"><span data-i18n="form.name">Full name</span><input name="name" required /></label>
@@ -540,6 +467,7 @@
               <li data-i18n="man.t2">Apply online in English or Spanish</li>
               <li data-i18n="man.t3">Pay rent and request repairs from your phone</li>
             </ul>
+            <div class="man-links"><a class="btn btn-gold btn-sm" href="#homes" data-rentals data-i18n="man.see">See available rentals</a><a class="mono" href="tel:+19153483560">915 348 3560</a></div>
             <form class="lead-form" data-lead="rental"><input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
               <div class="row2">
                 <label class="field"><span data-i18n="form.name">Full name</span><input name="name" required /></label>
@@ -551,11 +479,62 @@
                   <select name="budget"><option>$900 to $1,200</option><option>$1,200 to $1,600</option><option>$1,600 to $2,200</option><option>$2,200+</option></select>
                 </label>
               </div>
+              <p class="appt-t" data-i18n="ap.showing">Schedule a showing</p>
+              <div class="row2 appt">
+              <label class="field"><span data-i18n="ap.date">Preferred day</span><input name="appt_date" type="date" data-apptdate /></label>
+              <label class="field"><span data-i18n="ap.time">Preferred time</span><select name="appt_time" data-appttime><option value="" data-i18n="ap.any">Any time, call me</option></select></label>
+            </div>
               <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span data-i18n-html="form.sms">I agree to receive text messages from I AM Real Estate.</span></label>
               <button class="btn btn-dark" type="submit" data-i18n="man.tenCta">Start rental application</button>
             </form>
           </div>
         </article>
+      </div>
+    </section>
+
+    <!-- OUR PORTFOLIO -->
+    <section class="portfolio" id="portfolio" aria-labelledby="pf-title">
+      <div class="section-head">
+        <p class="eyebrow"><span class="dot"></span><span data-i18n="pfw.eyebrow">Our portfolio</span></p>
+        <h2 id="pf-title" class="display" data-i18n-html="pfw.title">Homes we bought, <em>rebuilt</em> and sold.</h2>
+        <p class="lede" data-i18n="pfw.lede">A look at properties we own, have acquired, renovated or successfully sold across El Paso.</p>
+      </div>
+      <div class="pfw-grid" id="portfolioGrid"></div>
+      <p class="pfw-empty" id="portfolioEmpty" data-i18n="pfw.empty">Project photos are being added. Ask us about our recent renovations.</p>
+    </section>
+
+    <!-- PAYMENTS -->
+    <section class="payments" id="payments" aria-labelledby="pay-title">
+      <div class="pay-grid">
+        <div>
+          <p class="eyebrow"><span class="dot"></span><span data-i18n="payw.eyebrow">Payments</span></p>
+          <h2 id="pay-title" class="display" data-i18n-html="payw.title">Tenants and homeowners, <em>we are here to help.</em></h2>
+          <p class="lede" data-i18n="payw.lede">Questions about your rent, your home payment or any other payment? Send us a message and our team will get back to you. If you received a payment link from us, you can pay securely online by card or bank.</p>
+          <div class="pay-contacts">
+            <a href="tel:+19154653384"><span data-i18n="payw.rent">Rent and property management</span><span class="mono">915 465 3384</span></a>
+            <a href="tel:+19152062916"><span data-i18n="payw.home">Home payments and other questions</span><span class="mono">915 206 2916</span></a>
+          </div>
+        </div>
+        <form class="lead-form card-dark pay-form" data-lead="payment"><input type="text" name="company_fax" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
+          <h3 data-i18n="payw.form">Contact us about a payment</h3>
+          <div class="row2">
+            <label class="field"><span data-i18n="form.name">Full name</span><input name="name" required /></label>
+            <label class="field"><span data-i18n="form.phone">Phone</span><input name="phone" type="tel" required /></label>
+          </div>
+          <div class="row2">
+            <label class="field"><span data-i18n="path.address">Property address</span><input name="address" /></label>
+            <label class="field"><span data-i18n="payw.about">About</span>
+              <select name="payment_type">
+                <option value="rent" data-i18n="payw.t_rent">Rent</option>
+                <option value="mortgage" data-i18n="payw.t_home">Home or mortgage payment</option>
+                <option value="other" data-i18n="payw.t_other">Other payment</option>
+              </select>
+            </label>
+          </div>
+          <label class="field"><span data-i18n="contact.msg">Message</span><textarea name="message" rows="3"></textarea></label>
+          <label class="check sms-ok"><input type="checkbox" name="sms_consent" /> <span data-i18n-html="form.sms">I agree to receive text messages from I AM Real Estate.</span></label>
+          <button class="btn btn-gold" type="submit" data-i18n="payw.send">Send</button>
+        </form>
       </div>
     </section>
 
@@ -577,10 +556,6 @@
         </div>
       </div>
       <ul class="team" id="team"></ul>
-      <div class="proof">
-        <div class="proof-slot"><span class="mono" data-i18n="proof.slot">CLIENT STORY SLOT</span><p data-i18n="proof.d">Real reviews and before/after flips go here once collected. We do not publish placeholder testimonials.</p></div>
-        <div class="proof-slot"><span class="mono" data-i18n="proof.slot2">GOOGLE REVIEWS WIDGET</span><p data-i18n="proof.d2">Live rating from the Google Business Profile, auto-updated.</p></div>
-      </div>
     </section>
 
     <!-- FAQ -->
@@ -596,7 +571,8 @@
         <a class="main-phone" href="tel:+19152062916"><span class="mono">915 206 2916</span></a>
         <div class="depts">
           <a href="tel:+19152680716"><span data-i18n="dept.buy">Buying</span><span class="mono">915 268 0716</span></a>
-          <a href="tel:+19153483560"><span data-i18n="dept.sell">Selling</span><span class="mono">915 348 3560</span></a>
+          <a href="tel:+19153362915"><span data-i18n="dept.sell">Selling</span><span class="mono">915 336 2915</span></a>
+          <a href="tel:+19153483560"><span data-i18n="dept.rent">Rentals</span><span class="mono">915 348 3560</span></a>
           <a href="tel:+19154653384"><span data-i18n="dept.manage">Management</span><span class="mono">915 465 3384</span></a>
         </div>
       </div>
@@ -614,6 +590,8 @@
             <option value="invest" data-i18n="nav.invest">Invest</option>
             <option value="manage" data-i18n="dept.manage">Management</option>
             <option value="rent" data-i18n="svc.rent.t">Rent</option>
+            <option value="foreclosure" data-i18n="nav.help">Foreclosure help</option>
+            <option value="payment" data-i18n="nav.payments">Payments</option>
           </select>
         </label>
         <label class="field"><span data-i18n="contact.msg">Message</span><textarea name="message" rows="3"></textarea></label>

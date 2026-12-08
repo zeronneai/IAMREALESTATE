@@ -1,7 +1,6 @@
 import './style.css'
 import { applyLang, initialLang, t, onLang, getLang } from './i18n.js'
-import { initListings, LISTINGS } from './listings.js'
-import { STYLES } from './houses.js'
+import { initListings, PORTFOLIO } from './listings.js'
 import { initCashOffer } from './cashoffer.js'
 import { initInvest } from './invest.js'
 import { initChat } from './chat.js'
@@ -57,7 +56,7 @@ function setPath(p) {
 }
 document.querySelectorAll('[data-path]').forEach(b => b.addEventListener('click', () => setPath(b.dataset.path)))
 
-const listings = initListings({ onTour: l => openTour(l) })
+const listings = initListings({})
 const offer = initCashOffer()
 initInvest()
 initChat()
@@ -83,85 +82,45 @@ const rio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersectin
 document.querySelectorAll('.reveal, .pcard, .section-head, .lcard, .note, .man-card, .member, .ns-col').forEach(el => rio.observe(el))
 new MutationObserver(() => document.querySelectorAll('.lcard:not(.in), .member:not(.in)').forEach(el => rio.observe(el))).observe(document.body, { childList: true, subtree: true })
 
-// 3D tour: load three.js only when the section approaches the viewport
-let tour = null, tourLoading = null, tourListing = LISTINGS[0]
-const stage = document.getElementById('tourStage')
-const roomBar = document.getElementById('roomBar')
-const floorSeg = document.getElementById('floorSeg')
-const switchEl = document.getElementById('tourSwitch')
-const money = n => '$' + Math.round(n).toLocaleString('en-US')
+// The sample 3D model is no longer on the live site: each listing opens its own 3D tour link instead.
+if (document.getElementById('tourStage')) import('./tourdemo.js').catch(() => {})
 
-function renderSwitch() {
-  switchEl.innerHTML = `<span class="ts-label mono">${t('tour.pick')}</span><div class="ts-row">` + LISTINGS.map(l => `
-    <button type="button" class="ts-item${l.id === tourListing.id ? ' on' : ''}" data-tour-id="${l.id}" aria-pressed="${l.id === tourListing.id}">
-      <img src="/img/${l.img[0]}.webp" alt="" loading="lazy" width="96" height="64" />
-      <span><strong>${l.street.replace(' (Demo)', '')}</strong><small>${l.type === 'rent' ? money(l.price) + t('homes.mo') : money(l.price)} · ${l.beds} ${t('homes.bd')} · ${l.sqft.toLocaleString()} ${t('tour.sqft')}</small></span>
-    </button>`).join('') + '</div>'
-}
-function renderBadge() {
-  const l = tourListing, es = getLang() === 'es'
-  const st = STYLES[l.house.style].name[es ? 1 : 0]
-  const size = es ? `${Math.round(l.sqft / 10.764)} M²` : `${l.sqft.toLocaleString()} SQ FT`
-  document.getElementById('tourBadge').textContent = `${t('tour.demo')} · ${st.toUpperCase()} · ${size} · ${l.beds} ${es ? 'REC' : 'BD'} · ${l.baths} ${es ? 'BAÑOS' : 'BA'}`
-  floorSeg.hidden = !(l.house.stories > 1)
-}
-function renderRooms(active = 'overview') {
-  if (!tour) return
-  roomBar.innerHTML = tour.roomList().map(r => `<button type="button" data-room="${r.id}" class="${r.id === active ? 'active' : ''}">${r.label}</button>`).join('')
-}
-function loadTour() {
-  if (tourLoading) return tourLoading
-  tourLoading = import('./tour3d.js').then(({ createTour }) => {
-    try {
-      tour = createTour({
-        canvas: document.getElementById('tourCanvas'), stage,
-        pinsEl: document.getElementById('tourPins'), measureEl: document.getElementById('measure'),
-        loadingEl: document.getElementById('tourLoading'), padEl: document.getElementById('walkPad'), hintEl: document.getElementById('walkHint'),
-        onRoom: id => roomBar.querySelectorAll('[data-room]').forEach(b => { const on = b.dataset.room === id; b.classList.toggle('active', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }),
-        onFloor: f => floorSeg.querySelectorAll('[data-floor]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.floor === f))),
-        onWalk: on => { const b = document.getElementById('walkToggle'); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = t(on ? 'tour.exitWalk' : 'tour.walk') },
-      })
-      tour.load(tourListing, { first: true })
-      tour.setLight('day')
-      renderRooms()
-    } catch (err) {
-      console.warn('3D unavailable', err)
-      document.getElementById('tourLoading').innerHTML = '<span>WebGL is not available on this device.</span>'
+// Appointment pickers on every form: from tomorrow on, 9 am to 6 pm every 30 minutes (El Paso time).
+function fillAppt(root = document) {
+  const d = new Date(); d.setDate(d.getDate() + 1); const min = d.toISOString().slice(0, 10)
+  root.querySelectorAll('[data-apptdate]').forEach(i => { i.min = min })
+  root.querySelectorAll('[data-appttime]').forEach(sel => {
+    if (sel.options.length > 1) return
+    for (let h = 9; h <= 18; h++) for (const m of [0, 30]) {
+      if (h === 18 && m) continue
+      const v = `${String(h).padStart(2, '0')}:${m ? '30' : '00'}`
+      sel.add(new Option(`${((h + 11) % 12) + 1}:${m ? '30' : '00'} ${h < 12 ? 'am' : 'pm'}`, v))
     }
-    return tour
   })
-  return tourLoading
 }
-function selectListing(l) {
-  tourListing = l
-  renderSwitch(); renderBadge()
-  if (tour) { tour.load(l); renderRooms() }
+window.__fillAppt = fillAppt
+fillAppt()
+// "See available rentals" jumps to the homes grid filtered to rentals.
+document.querySelectorAll('[data-rentals]').forEach(a => a.addEventListener('click', () => listings.setFilters({ type: 'rent', area: 'all', max: 0 })))
+
+// Our Portfolio: homes the team marked to showcase in the portal.
+const STAGE = { sold: ['Sold', 'Vendida'], renovated: ['Renovated', 'Remodelada'], acquired: ['Acquired', 'Adquirida'], owned: ['Owned', 'Propia'] }
+function renderPortfolio() {
+  const grid = document.getElementById('portfolioGrid'); if (!grid) return
+  const es = getLang() === 'es', list = PORTFOLIO
+  document.getElementById('portfolioEmpty').hidden = list.length > 0
+  grid.innerHTML = list.map(p => `<article class="pfw-card"><div class="pfw-img"><img src="${p.photos[0]}" alt="" loading="lazy" /><span class="pfw-tag">${STAGE[p.stage]?.[es ? 1 : 0] || ''}</span>${p.photos.length > 1 ? `<span class="pfw-n mono">${p.photos.length} ${es ? 'fotos' : 'photos'}</span>` : ''}</div><div class="pfw-body"><b>${String(p.street).replace(/[<>&]/g, '')}</b><small>${String(p.area).replace(/[<>&]/g, '')}, TX</small>${(es ? p.es : p.en) ? `<p>${String(es ? p.es : p.en).replace(/[<>&]/g, '')}</p>` : ''}</div></article>`).join('')
+  grid.querySelectorAll('.pfw-card').forEach((c, i) => c.addEventListener('click', () => {
+    const p = list[i]; let k = 0
+    const ov = document.createElement('div'); ov.className = 'tour-ov pfw-ov'
+    const draw = () => { ov.innerHTML = `<button type="button" class="tour-x" aria-label="Close">×</button><img src="${p.photos[k]}" alt="" />${p.photos.length > 1 ? '<button type="button" class="pfw-prev" aria-label="Previous">‹</button><button type="button" class="pfw-next" aria-label="Next">›</button>' : ''}`; ov.querySelector('.tour-x').onclick = () => ov.remove(); ov.querySelector('.pfw-prev')?.addEventListener('click', () => { k = (k + p.photos.length - 1) % p.photos.length; draw() }); ov.querySelector('.pfw-next')?.addEventListener('click', () => { k = (k + 1) % p.photos.length; draw() }) }
+    draw(); document.body.append(ov)
+  }))
 }
-new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { loadTour(); o.disconnect() } }, { rootMargin: '600px' }).observe(stage)
-async function openTour(l) {
-  document.getElementById('tour').scrollIntoView({ behavior: 'smooth' })
-  if (l && l.id !== tourListing.id) { tourListing = l; renderSwitch(); renderBadge() }
-  const tr = await loadTour()
-  if (tr && l && tr.plan && tr.plan.listing.id !== l.id) { tr.load(l); renderRooms() }
-}
-switchEl.addEventListener('click', e => { const b = e.target.closest('[data-tour-id]'); if (b) selectListing(LISTINGS.find(x => x.id === b.dataset.tourId)) })
-roomBar.addEventListener('click', async e => { const b = e.target.closest('[data-room]'); if (!b) return; const tr = await loadTour(); tr && tr.goRoom(b.dataset.room) })
-floorSeg.addEventListener('click', async e => { const b = e.target.closest('[data-floor]'); if (!b) return; const tr = await loadTour(); tr && tr.setFloor(+b.dataset.floor) })
-document.querySelectorAll('[data-light]').forEach(b => b.addEventListener('click', async () => {
-  const tr = await loadTour(); if (!tr) return
-  tr.setLight(b.dataset.light)
-  document.querySelectorAll('[data-light]').forEach(x => x.setAttribute('aria-pressed', String(x === b)))
-}))
-document.getElementById('stageToggle').addEventListener('change', async e => { const tr = await loadTour(); tr && tr.setStaging(e.target.checked) })
-document.getElementById('walkToggle').addEventListener('click', async () => { const tr = await loadTour(); tr && tr.toggleWalk() })
-onLang(() => {
-  renderSwitch(); renderBadge()
-  if (tour) { const a = roomBar.querySelector('.active'); renderRooms(a ? a.dataset.room : 'overview'); const b = document.getElementById('walkToggle'); b.querySelector('span').textContent = t(tour.walking ? 'tour.exitWalk' : 'tour.walk') }
-})
-renderSwitch(); renderBadge()
+window.addEventListener('portfolio', renderPortfolio)
+onLang(renderPortfolio)
 
 document.getElementById('year').textContent = new Date().getFullYear()
 applyLang(initialLang())
 
-// debug hook for automated screenshots
-window.__iam = { loadTour, selectListing: id => selectListing(LISTINGS.find(x => x.id === id)), get tour() { return tour } }
+

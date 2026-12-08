@@ -185,17 +185,23 @@ export function publishEditor(v, { publishAfter = true } = {}) {
           <div class="f"><label>${esc(t('pub.rate'))}</label><input name="rate" type="number" step="0.01" value="${esc(L.rate ?? '')}"></div>
           <div class="f"><label>${esc(t('pub.term'))}</label><input name="term_years" type="number" step="1" value="${esc(L.term_years ?? '')}"></div>
           <div class="f full"><label>${esc(t('pub.terms_note'))}</label><input name="terms_note" value="${esc(L.terms_note || '')}" placeholder="${esc(t('pub.terms_ph'))}"></div></div>` : ''}
+        ${L.type === 'rent' ? `<div class="f"><label>${esc(t('pub.deposit'))}</label><input name="deposit" type="number" step="50" value="${esc(L.deposit ?? '')}"></div>` : ''}
+        <div class="f ${L.type === 'rent' ? '' : 'full'}"><label>${esc(t('pub.tour'))} <span class="dim">(${esc(t('own.optional'))})</span></label><input name="tour_url" type="text" inputmode="url" value="${esc(L.tour_url || '')}" placeholder="https://my.matterport.com/show/?m=..."></div>
         <div class="f full"><label>${esc(t('pub.desc_en'))}</label><textarea name="desc_en" rows="2" placeholder="${esc(t('pub.desc_ph'))}">${esc(L.desc_en)}</textarea></div>
         <div class="f full"><label>${esc(t('pub.desc_es'))}</label><textarea name="desc_es" rows="2">${esc(L.desc_es)}</textarea></div>
         <div class="f full"><label>${esc(t('pub.photos'))} · ${L.photos.length}</label>
           <div class="pub-photos">${L.photos.map((u, i) => `<div class="pub-ph ${i === 0 ? 'cover' : ''}"><img src="${esc(u)}" alt=""><span>${i === 0 ? esc(t('pub.cover')) : ''}</span><button type="button" data-first="${i}" title="${esc(t('pub.make_cover'))}">★</button><button type="button" data-rm="${i}" title="${esc(t('team.remove'))}">×</button></div>`).join('')}
             <label class="pub-add">${icon('plus')}<span>${esc(t('pub.add_photos'))}</span><input type="file" accept="image/*" multiple hidden data-files></label></div>
           <small class="muted">${esc(t('pub.photo_hint'))}</small></div>
+        <div class="full pub-terms"><label class="chk"><input type="checkbox" name="showcase" ${L.showcase ? 'checked' : ''}> ⭐ ${esc(t('pub.showcase'))}</label>
+          <div class="f"><label>${esc(t('pub.sc_stage'))}</label><select name="showcase_stage">${['owned', 'acquired', 'renovated', 'sold'].map(x => `<option value="${x}" ${(L.showcase_stage || (v.status === 'sold' ? 'sold' : 'owned')) === x ? 'selected' : ''}>${esc(t('pub.sc_' + x))}</option>`).join('')}</select></div>
+          <div class="f full"><label>${esc(t('pub.sc_text'))}</label><input name="showcase_en" maxlength="300" value="${esc(L.showcase_en || '')}" placeholder="${esc(t('pub.sc_ph'))}"></div>
+          <small class="muted full">${esc(t('pub.sc_hint'))}</small></div>
         <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center"><small class="muted">${esc(t('pub.private_note'))}</small>
           <span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(publishAfter && !v.published ? t('pub.publish') : t('org.save'))}</button></span></div>
       </form>`
       const f = box.querySelector('[data-pf]')
-      const sync = () => { const fd = Object.fromEntries(new FormData(f)); if (f.querySelector('[name=owner_finance]')) fd.owner_finance = !!fd.owner_finance; Object.assign(L, fd) }
+      const sync = () => { const fd = Object.fromEntries(new FormData(f)); if (f.querySelector('[name=owner_finance]')) fd.owner_finance = !!fd.owner_finance; fd.showcase = !!fd.showcase; Object.assign(L, fd) }
       f.querySelector('[name=type]').onchange = () => { sync(); paint() }
       f.querySelector('[data-files]').onchange = async e => {
         sync(); const files = [...e.target.files].slice(0, 20 - L.photos.length)
@@ -208,8 +214,10 @@ export function publishEditor(v, { publishAfter = true } = {}) {
       f.onsubmit = async e => {
         e.preventDefault(); sync()
         const num = k => (L[k] === '' || L[k] == null ? null : +L[k])
-        const listing = { ...(v.listing || {}), owner_finance: !!L.owner_finance, down: num('down'), monthly: num('monthly'), rate: num('rate'), term_years: num('term_years'), terms_note: String(L.terms_note || '').trim(), type: L.type, price: num('price'), beds: num('beds'), baths: num('baths'), sqft: num('sqft'), year: num('year'), area: L.area || '', desc_en: String(L.desc_en || '').trim(), desc_es: String(L.desc_es || '').trim(), photos: L.photos }
+        const listing = { ...(v.listing || {}), owner_finance: !!L.owner_finance, down: num('down'), monthly: num('monthly'), rate: num('rate'), term_years: num('term_years'), terms_note: String(L.terms_note || '').trim(), type: L.type, price: num('price'), beds: num('beds'), baths: num('baths'), sqft: num('sqft'), year: num('year'), area: L.area || '', desc_en: String(L.desc_en || '').trim(), desc_es: String(L.desc_es || '').trim(), photos: L.photos,
+          deposit: num('deposit'), tour_url: /^https:\/\//i.test(String(L.tour_url || '').trim()) ? String(L.tour_url).trim() : '', showcase: !!L.showcase, showcase_stage: L.showcase_stage || '', showcase_en: String(L.showcase_en || '').trim() }
         if (publishAfter && !listing.photos.length) return toast(t('pub.need_photo'))
+        if (listing.showcase && !listing.photos.length) return toast(t('pub.need_photo'))
         try {
           await S.saveListing(v.id, listing)
           if (publishAfter && !v.published) { await S.setPublished(v.id, true); toast(t('pub.now_public')) } else toast(t('org.saved'))

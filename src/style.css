@@ -545,7 +545,7 @@ footer .mark-img { height: 30px; }
 .lm-terms small { color: var(--dark-muted); }
 .lm-lead{margin-top:18px;padding:16px;border:1px solid rgba(212,168,67,.35);border-radius:14px;display:grid;gap:10px;position:relative}
 .lm-lead-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.lm-lead input[name=name],.lm-lead input[name=phone]{padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit}
+.lm-lead input[name=name],.lm-lead input[name=phone],.lm-lead input[type=date],.lm-lead select{padding:11px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.14);background:rgba(255,255,255,.6);color:inherit;font:inherit;width:100%}
 .lm-lead .sms-ok{font-size:11px;opacity:.8}
 @media(max-width:560px){.lm-lead-row{grid-template-columns:1fr}}
 
@@ -553,3 +553,35 @@ footer .mark-img { height: 30px; }
 .fhelp { border-top: 1px solid rgba(212,168,67,.18); }
 .fhelp textarea { width: 100%; resize: vertical; font: inherit; }
 .fhelp .fine { margin: 12px 0 0; font-size: 12px; opacity: .65; line-height: 1.5; }
+
+/* Live site additions (Dec 2026): appointment pickers, empty states, Our Portfolio, Payments, listing 3D tours */
+.appt-t { margin: 6px 0 -2px; font-weight: 600; font-size: 14px; }
+.help-call, .inv-contact, .man-links { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; font-weight: 600; }
+.help-call .mono, .man-links .mono, .inv-contact a { color: var(--gold); text-decoration: none; }
+.homes-empty { text-align: center; padding: 34px 16px; border: 1px dashed rgba(201,162,39,.45); border-radius: 18px; display: grid; gap: 14px; justify-items: center; }
+.homes-empty p { margin: 0; max-width: 520px; }
+.portfolio, .payments { padding: clamp(56px, 8vw, 110px) var(--pad); }
+.pfw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin-top: 24px; }
+.pfw-card { border-radius: 18px; overflow: hidden; background: rgba(255,255,255,.04); border: 1px solid rgba(201,162,39,.25); cursor: pointer; }
+.pfw-img { position: relative; aspect-ratio: 4/3; overflow: hidden; }
+.pfw-img img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
+.pfw-card:hover .pfw-img img { transform: scale(1.04); }
+.pfw-tag { position: absolute; top: 12px; left: 12px; background: var(--gold); color: var(--ink); font-weight: 700; font-size: 12px; padding: 5px 10px; border-radius: 999px; }
+.pfw-n { position: absolute; bottom: 10px; right: 10px; background: rgba(13,12,10,.7); color: #fff; font-size: 11px; padding: 4px 8px; border-radius: 6px; }
+.pfw-body { padding: 14px 16px 18px; display: grid; gap: 4px; }
+.pfw-body small { opacity: .7; }
+.pfw-body p { margin: 6px 0 0; font-size: 14px; opacity: .85; }
+.pfw-empty { opacity: .75; }
+.pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 4vw, 56px); align-items: start; }
+.pay-contacts { display: grid; gap: 10px; margin-top: 18px; }
+.pay-contacts a { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(201,162,39,.35); text-decoration: none; color: inherit; }
+.pay-contacts .mono { color: var(--gold); }
+.pay-form { padding: 22px; border-radius: 20px; display: grid; gap: 12px; }
+.pay-form h3 { margin: 0; }
+@media (max-width: 860px) { .pay-grid { grid-template-columns: 1fr; } }
+.tour-ov { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.92); display: grid; place-items: center; }
+.tour-ov iframe { width: min(1400px, 96vw); height: min(860px, 86vh); border: 0; border-radius: 14px; background: #000; }
+.tour-x { position: absolute; top: 14px; right: 18px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--gold); color: var(--ink); font-size: 26px; cursor: pointer; z-index: 2; }
+.pfw-ov img { max-width: 94vw; max-height: 86vh; border-radius: 12px; }
+.pfw-prev, .pfw-next { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 30px; cursor: pointer; }
+.pfw-prev { left: 16px; } .pfw-next { right: 16px; }
