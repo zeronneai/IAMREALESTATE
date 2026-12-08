@@ -191,7 +191,8 @@ export function publishEditor(v, { publishAfter = true } = {}) {
         <div class="f full"><label>${esc(t('pub.desc_es'))}</label><textarea name="desc_es" rows="2">${esc(L.desc_es)}</textarea></div>
         <div class="f full"><label>${esc(t('pub.photos'))} · ${L.photos.length}</label>
           <div class="pub-photos">${L.photos.map((u, i) => `<div class="pub-ph ${i === 0 ? 'cover' : ''}"><img src="${esc(u)}" alt=""><span>${i === 0 ? esc(t('pub.cover')) : ''}</span><button type="button" data-first="${i}" title="${esc(t('pub.make_cover'))}">★</button><button type="button" data-rm="${i}" title="${esc(t('team.remove'))}">×</button></div>`).join('')}
-            <label class="pub-add">${icon('plus')}<span>${esc(t('pub.add_photos'))}</span><input type="file" accept="image/*" multiple hidden data-files></label></div>
+            <label class="pub-add">${icon('plus')}<span>${esc(t('pub.add_photos'))}</span><input type="file" accept="image/*" multiple hidden data-files></label>
+            ${L.photos.length ? '' : `<button type="button" class="pub-add" data-cover title="${esc(t('pub.cover_tip'))}">🖼<span>${esc(t('pub.cover_make'))}</span></button>`}</div>
           <small class="muted">${esc(t('pub.photo_hint'))}</small></div>
         <div class="full pub-terms"><label class="chk"><input type="checkbox" name="showcase" ${L.showcase ? 'checked' : ''}> ⭐ ${esc(t('pub.showcase'))}</label>
           <div class="f"><label>${esc(t('pub.sc_stage'))}</label><select name="showcase_stage">${['owned', 'acquired', 'renovated', 'sold'].map(x => `<option value="${x}" ${(L.showcase_stage || (v.status === 'sold' ? 'sold' : 'owned')) === x ? 'selected' : ''}>${esc(t('pub.sc_' + x))}</option>`).join('')}</select></div>
@@ -210,6 +211,12 @@ export function publishEditor(v, { publishAfter = true } = {}) {
         paint()
       }
       f.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { sync(); L.photos.splice(+b.dataset.rm, 1); paint() })
+      // No photos yet: a branded cover with the address, price and specs, so the home can go live today.
+      f.querySelector('[data-cover]')?.addEventListener('click', async e => {
+        sync(); e.currentTarget.disabled = true
+        try { L.photos.push(await S.uploadListingPhoto(v.id, await coverFile(v, L))) } catch (err) { toast(err.message) }
+        paint()
+      })
       f.querySelectorAll('[data-first]').forEach(b => b.onclick = () => { sync(); const [x] = L.photos.splice(+b.dataset.first, 1); L.photos.unshift(x); paint() })
       f.onsubmit = async e => {
         e.preventDefault(); sync()
@@ -275,4 +282,30 @@ export async function rehabModal(v, done = () => {}) {
     }
     box.addEventListener('close', done)
   }, { wide: true })
+}
+
+// Branded cover image for a listing without photos (IAM black and gold): street, city, price, specs and phone.
+async function coverFile(v, L) {
+  const W = 1600, H = 1067, c = document.createElement('canvas'); c.width = W; c.height = H
+  const x = c.getContext('2d')
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#141210'); g.addColorStop(1, '#0b0a09'); x.fillStyle = g; x.fillRect(0, 0, W, H)
+  x.strokeStyle = 'rgba(212,168,67,.55)'; x.lineWidth = 3; x.strokeRect(48, 48, W - 96, H - 96)
+  for (let i = 0; i < 14; i++) { x.strokeStyle = `rgba(212,168,67,${0.05 + i * 0.006})`; x.lineWidth = 1; x.beginPath(); x.moveTo(W * 0.55 + i * 34, H); x.lineTo(W, H * 0.35 + i * 30); x.stroke() }
+  try { await document.fonts?.ready } catch { /* fonts are optional */ }
+  const logo = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = '/img/iam-logo@2x.png' })
+  if (logo) { const h = 70, w = logo.naturalWidth * h / logo.naturalHeight; x.drawImage(logo, 110, 110, w, h) }
+  x.fillStyle = '#d4a843'; x.font = '600 26px system-ui, sans-serif'; x.fillText('REAL ESTATE', 110 + (logo ? 170 : 0), 158)
+  const street = String(v.address || '').split(',')[0].trim(), city = String(v.address || '').split(',').slice(1).join(',').trim() || 'El Paso, TX'
+  x.fillStyle = '#f3ede2'; x.font = '700 92px Georgia, serif'
+  const words = street.split(' '); let line = '', y = 470
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > W - 260 && line) { x.fillText(line, 110, y); y += 104; line = w } else line = t }
+  x.fillText(line, 110, y)
+  x.fillStyle = 'rgba(243,237,226,.75)'; x.font = '400 40px system-ui, sans-serif'; x.fillText(city, 110, y + 70)
+  const price = +L.price ? (L.type === 'rent' ? '$' + Math.round(+L.price).toLocaleString('en-US') + '/mo' : '$' + Math.round(+L.price).toLocaleString('en-US')) : ''
+  x.fillStyle = '#d4a843'; x.font = '700 84px Georgia, serif'; if (price) x.fillText(price, 110, y + 200)
+  const specs = [+L.beds ? L.beds + ' beds' : '', +L.baths ? L.baths + ' baths' : '', +L.sqft ? Math.round(+L.sqft).toLocaleString('en-US') + ' sq ft' : '', L.owner_finance ? 'Owner financing' : ''].filter(Boolean).join('   ·   ')
+  x.fillStyle = '#f3ede2'; x.font = '500 36px system-ui, sans-serif'; if (specs) x.fillText(specs, 110, y + 270)
+  x.fillStyle = 'rgba(243,237,226,.6)'; x.font = '500 30px system-ui, sans-serif'; x.fillText((L.type === 'rent' ? 'Call to schedule a showing  ·  915 348 3560' : 'Call to schedule a showing  ·  915 268 0716'), 110, H - 120)
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9))
+  return new File([blob], 'cover.jpg', { type: 'image/jpeg' })
 }

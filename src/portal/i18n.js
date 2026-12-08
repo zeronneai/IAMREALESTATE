@@ -4,6 +4,8 @@ const D = {
   'nav.foreclosures': ['Foreclosures', 'Remates'],
   'ls.rs_miss': ['Research missing info ({n})', 'Investigar lo que falta ({n})'],
   'ls.rs_hint': ['Looks up the foreclosure notice (lender, trustee, loan), liens, back taxes, property facts and phones for the upcoming foreclosures still missing them. It also runs by itself every morning.', 'Busca el aviso de remate (lender, trustee, préstamo), liens, impuestos atrasados, datos de la casa y teléfonos de los remates que aún no los tienen. También corre solo cada mañana.'],
+  'pub.cover_make': ['Create cover', 'Crear portada'],
+  'pub.cover_tip': ['No photos yet? Creates an IAM cover with the address, price and details so it can go live today. Replace it with real photos later.', '¿Aún sin fotos? Crea una portada de IAM con la dirección, precio y datos para publicarla hoy. Después la cambias por fotos reales.'],
   'pub.deposit': ['Deposit', 'Depósito'],
   'pub.tour': ['3D virtual tour link', 'Link del tour virtual 3D'],
   'pub.showcase': ['Show in "Our Portfolio" on the website', 'Mostrar en "Our Portfolio" del website'],
