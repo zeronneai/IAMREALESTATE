@@ -129,7 +129,7 @@ export async function finishCall({ db, host, call, p }) {
   await db.rest(`voice_calls?id=eq.${call.id}`, { method: 'PATCH', body: JSON.stringify(done) })
   if (call.source === 'phone' && talked) await pushOrg(db, call.org_id, 'leads', { title: `${data?.interest === 'hot' ? '🔥 ' : ''}Call from ${data?.name || call.phone || 'a caller'}`, body: done.summary || data?.summary || '', url: '/portal/#/voice' }).catch(() => 0)
   const hotCall = call.source === 'phone' && data && (data.interest === 'hot' || data.wants_human) && !data.do_not_contact
-  if (call.source === 'phone' && talked && !call.data?.answered && !hotCall) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `Ava took a call from ${data?.name || fmt(call.phone) || 'a caller'}${data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary || data?.summary || 'no summary'} Details in the portal.` }).catch(() => 0)
+  if (call.source === 'phone' && talked && !call.data?.answered && !hotCall) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `Ava took a ${call.data?.line ? call.data.line + ' ' : ''}call from ${data?.name || fmt(call.phone) || 'a caller'}${data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary || data?.summary || 'no summary'} Details in the portal.` }).catch(() => 0)
   if (hotCall) await alertCall({ db, host, call, data }).catch(e => console.error('jarvis alert', e.message))
 }
 
@@ -152,7 +152,7 @@ export async function finishTeamCall({ db, id }) {
     if (data) Object.assign(done, { summary: data.summary || call.summary, interest: data.interest || null, data: { ...(call.data || {}), ...data, answered: true } })
   }
   await db.rest(`voice_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(done) })
-  if (done.summary && done.summary !== call.summary) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `Call with ${done.data?.name || fmt(call.phone) || 'a caller'}${done.data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary}${done.data?.next_step ? ' Next: ' + done.data.next_step : ''} Transcript in the portal.` }).catch(() => 0)
+  if (done.summary && done.summary !== call.summary) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `${call.data?.line ? call.data.line + ' c' : 'C'}all with ${done.data?.name || fmt(call.phone) || 'a caller'}${done.data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary}${done.data?.next_step ? ' Next: ' + done.data.next_step : ''} Transcript in the portal.` }).catch(() => 0)
   return tr.length
 }
 

@@ -85,6 +85,9 @@ function paint(el, soft = false) {
       <small>${m.channel === 'email' ? '✉ ' : ''}${esc(time(m.at))}${m.dir === 'out' ? ' · ' + esc(t('msg.st_' + (m.status || 'sent')) !== 'msg.st_' + m.status ? t('msg.st_' + m.status) : m.status) : ''}${m.error ? ' · ' + esc(m.error) : ''}</small>
     </div>`).join('')
 
+  // Company lines the text can go out from (Settings, Phone lines); the first one is the default.
+  const fmtL = n => String(n || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')
+  const froms = ((S.settings().phoneLines || {}).lines || []).filter(l => l.number).map(l => ({ v: l.number, label: (l.label || '') + ' ' + fmtL(l.number) }))
   el.innerHTML = `<div class="inbox card fade-in" style="padding:0">
     <aside class="ib-side"><div class="ib-head"><b>${esc(t('msg.threads'))}</b>${S.unreadCount() ? `<span class="pill gold">${S.unreadCount()} ${esc(t('msg.unread'))}</span>` : ''}</div><div class="ib-list">${list}</div></aside>
     <section class="ib-main">
@@ -94,6 +97,7 @@ function paint(el, soft = false) {
         <div class="ib-row">
           <div class="seg"><button type="button" data-ch="sms" class="${draft.channel === 'sms' ? 'on' : ''}">SMS</button><button type="button" data-ch="email" class="${draft.channel === 'email' ? 'on' : ''}">Email</button></div>
           <select data-to aria-label="${esc(t('msg.to'))}" ${peers.length ? '' : 'disabled'}>${peers.map(x => `<option value="${esc(x.v)}" ${x.v === draft.to ? 'selected' : ''}>${esc(x.label)}${x.blocked ? ' · ' + esc(t('msg.blocked')) : ''}</option>`).join('') || `<option>${esc(draft.channel === 'sms' ? t('msg.no_phone') : t('msg.no_email'))}</option>`}</select>
+          ${draft.channel === 'sms' && froms.length > 1 ? `<select data-from aria-label="${esc(t('msg.from'))}" title="${esc(t('msg.from'))}">${froms.map(x => `<option value="${esc(x.v)}" ${x.v === (draft.from || froms[0].v) ? 'selected' : ''}>${esc(t('msg.from'))}: ${esc(x.label)}</option>`).join('')}</select>` : ''}
           <select data-tpl aria-label="${esc(t('msg.template'))}"><option value="">${esc(t('msg.template'))}</option>${tpls.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
         </div>
         ${draft.channel === 'email' ? `<input data-subj placeholder="${esc(t('msg.subject'))}" value="${esc(draft.subject)}">` : ''}
@@ -116,13 +120,14 @@ function paint(el, soft = false) {
   body.oninput = () => { draft.body = body.value; count() }; count()
   f.querySelector('[data-subj]')?.addEventListener('input', e => { draft.subject = e.target.value })
   f.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { draft.channel = b.dataset.ch; draft.to = ''; draft.body = body.value; paint(el) })
+  f.querySelector('[data-from]')?.addEventListener('change', e => { draft.from = e.target.value })
   f.querySelector('[data-to]').onchange = e => { draft.to = e.target.value; draft.body = body.value; paint(el) }
   f.querySelector('[data-tpl]').onchange = e => { if (e.target.value === '') return; body.value = fill(tpls[+e.target.value].body, p); draft.body = body.value; count(); e.target.value = '' }
   f.onsubmit = async e => {
     e.preventDefault(); const btn = f.querySelector('button.gold'); if (!body.value.trim() || !draft.to) return
     btn.disabled = true
     try {
-      await S.sendMessage({ parcelId: p?.id || null, channel: draft.channel, to: draft.to, subject: draft.subject, body: body.value.trim(), dnc: !!sel?.blocked })
+      await S.sendMessage({ parcelId: p?.id || null, channel: draft.channel, to: draft.to, subject: draft.subject, body: body.value.trim(), dnc: !!sel?.blocked, from: draft.from || froms[0]?.v || '' })
       draft.body = ''; body.value = ''; toast(t('msg.sent')); paint(el)
     } catch (err) { toast(err.message) } finally { btn.disabled = false }
   }

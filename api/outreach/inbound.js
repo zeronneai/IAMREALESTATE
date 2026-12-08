@@ -36,8 +36,12 @@ export default async function handler(req, res) {
   else if (START_WORDS.test(text)) await db.rest(`opt_outs?org_id=eq.${org}&channel=eq.sms&peer=eq.${encodeURIComponent(from)}`, { method: 'DELETE' })
   // "C" (or yes / confirm / sí) after a reminder confirms their next appointment.
   else if (/^\s*(c|confirm|confirmed|yes|y|si|sí|ok)\s*[.!]?\s*$/i.test(text)) {
-    const ap = (await (await db.rest(`appointments?org_id=eq.${org}&with_phone=eq.${encodeURIComponent(from)}&status=eq.scheduled&starts_at=gt.${encodeURIComponent(new Date().toISOString())}&order=starts_at.asc&limit=1&select=id`)).json().catch(() => []))?.[0]
-    if (ap) await db.rest(`appointments?id=eq.${ap.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed' }) })
+    const ap = (await (await db.rest(`appointments?org_id=eq.${org}&with_phone=eq.${encodeURIComponent(from)}&status=eq.scheduled&starts_at=gt.${encodeURIComponent(new Date().toISOString())}&order=starts_at.asc&limit=1&select=id,title,starts_at,with_name`)).json().catch(() => []))?.[0]
+    if (ap) {
+      await db.rest(`appointments?id=eq.${ap.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed' }) })
+      const when = new Date(ap.starts_at).toLocaleString('en-US', { timeZone: 'America/Denver', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      await jarvisText({ db, orgId: org, kind: 'leads', text: `${ap.with_name || 'The customer'} confirmed the appointment ${when} (${ap.title}).` }).catch(() => 0)
+    }
   }
   // Anything else: the AI text agent answers if the company turned it on (and no person is handling this chat).
   // Never to the team's own cells (someone replying to a Jarvis text).

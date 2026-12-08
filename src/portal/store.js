@@ -631,7 +631,8 @@ function fromRow(r) {
     yearBuilt: r.year_built, sqft: r.sqft, beds: r.beds, baths: r.baths, lot: r.lot_sqft, marketValue: +r.market_value || 0, lastDeedDate: r.last_deed_date, lastSalePrice: r.last_sale_price,
     vacant: r.vacant, photos: r.photos || [], tags: r.tags || [], homestead: (r.tags || []).includes('homestead'), over65: (r.tags || []).includes('over65'), valueEstimated: (r.tags || []).includes('value_est'), status: r.status, notes: r.notes || '', source: r.source, demo: r.demo,
     owners: (r.owners || []).map(o => ({ id: o.id, name: o.name, mailing: o.mailing_address, mailingCity: o.mailing_city, mailingState: o.mailing_state, mailingZip: o.mailing_zip, absentee: o.is_absentee, deceased: o.deceased })),
-    contacts: (r.contacts || []).map(c => ({ id: c.id, kind: c.kind, value: c.value, phoneType: c.phone_type, dnc: c.dnc, litigator: c.litigator, confidence: c.confidence, provider: c.provider })),
+    // The team's own numbers (their lists, typed by hand) first; numbers found by research after them.
+    contacts: (r.contacts || []).map(c => ({ id: c.id, kind: c.kind, value: c.value, phoneType: c.phone_type, dnc: c.dnc, litigator: c.litigator, confidence: c.confidence, provider: c.provider })).sort((a, b) => FOUND(a.provider) - FOUND(b.provider)),
     foreclosure: f ? { id: f.id, saleDate: f.sale_date, saleWindow: f.sale_time_window, saleLocation: f.sale_location, filingDate: f.filing_date, trustees: f.trustees || [], mortgagee: f.mortgagee, servicer: f.servicer, originalLoan: +f.original_loan_amount || null, dotDate: f.deed_of_trust_date, estBalance: +f.est_loan_balance || null, instrument: f.instrument_number, attorney: f.attorney_firm, outcome: f.outcome, sourceUrl: f.source_url || null } : null,
     liens: (r.liens || []).map(l => ({ id: l.id, type: l.lien_type, holder: l.holder, amount: +l.amount, recorded: l.recorded_date, source: l.instrument_number || null })),
     taxes: (r.tax_bills || []).map(x => ({ entity: x.entity, year: x.tax_year, amount: +x.amount_due, delinquent: x.delinquent })),
@@ -713,7 +714,7 @@ export function threads() {
   return [...map.values()].sort((a, b) => b.last.at.localeCompare(a.last.at))
 }
 const FAKE_REPLIES = { en: ['Who is this?', 'How much would you offer?', 'Not interested, thanks.', 'Call me after 5.'], es: ['¿Quién habla?', '¿Cuánto ofrecen?', 'Llámeme después de las 5.'] }
-export async function sendMessage({ parcelId, channel, to, subject, body, dnc }) {
+export async function sendMessage({ parcelId, channel, to, subject, body, dnc, from }) {
   if (MODE === 'demo') {
     const peer = channel === 'sms' ? to : String(to).toLowerCase()
     demoMsgs().push({ id: uid('m'), parcelId, channel, dir: 'out', peer, subject, body, status: 'delivered', read: true, at: new Date().toISOString() })
@@ -725,9 +726,9 @@ export async function sendMessage({ parcelId, channel, to, subject, body, dnc })
     }, 2500)
     return
   }
-  const r = await fetch('/api/outreach/send', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ parcelId: isUuid(parcelId) ? parcelId : null, channel, to, subject, body, dnc: !!dnc }) })
+  const r = await fetch('/api/outreach/send', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ parcelId: isUuid(parcelId) ? parcelId : null, channel, to, subject, body, dnc: !!dnc, from: from || undefined }) })
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) { const k = 'msg.e_' + (j.code || 'send_failed'); throw new Error(t(k) !== k ? t(k) : t('msg.e_send_failed')) }
+  if (!r.ok) { const k = 'msg.e_' + (j.code || 'send_failed'); throw new Error((t(k) !== k ? t(k) : t('msg.e_send_failed')) + (j.code === 'send_failed' && j.error ? ' (' + String(j.error).slice(0, 120) + ')' : '')) }
   msgs.unshift(msgRow(j.message)); emit()
   if (parcelId) addActivity(parcelId, channel === 'sms' ? 'text' : 'email', body.slice(0, 280)).catch(() => {})
 }
@@ -983,6 +984,7 @@ let obls = [], pays = []
 const oblRow = r => ({ id: r.id, invId: r.inventory_id, kind: r.kind, dir: r.direction, party: r.party || '', amount: +r.amount || 0, freq: r.frequency, dueDay: r.due_day, dueDate: r.due_date, grace: r.grace_days ?? 5, autopay: !!r.autopay, account: r.account || '', payUrl: r.pay_url || '', active: r.active !== false, notes: r.notes || '', lien: r.lien || 1, unit: r.unit || '', situation: r.situation || 'normal', extRef: r.ext_ref || '', label: r.label || '', payToken: r.pay_token || '', stripeAutopay: !!r.stripe_autopay, stripePmLabel: r.stripe_pm_label || '', stripeLastError: r.stripe_last_error || '', partyPhone: r.party_phone || '', partyEmail: r.party_email || '', remind: r.remind !== false })
 export const IN_KINDS = ['rent', 'wrap', 'loan']
 export const dirOf = kind => (IN_KINDS.includes(kind) ? 'in' : 'out')
+const FOUND = pv => (/^(tracerfy|property-db|batch|skip|reiskip|datazapp|propstream|batchleads)/i.test(pv || '') ? 1 : 0)
 const payRow = r => ({ id: r.id, oblId: r.obligation_id, period: r.period, dueDate: r.due_date, amountDue: +r.amount_due || 0, paid: +r.amount_paid || 0, lateFee: +r.late_fee || 0, paidOn: r.paid_on, method: r.method || '', reference: r.reference || '', status: r.status, notes: r.notes || '' })
 const ym = d => d.slice(0, 7)
 export const monthStart = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`

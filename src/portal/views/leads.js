@@ -49,6 +49,8 @@ export function leads(el, mode0, params = {}) {
   })
   const getters = { sale: p => p.foreclosure?.saleDate, address: p => p.address, owner: p => p.owners?.[0]?.name, lender: p => p.foreclosure?.mortgagee, value: p => p.marketValue, balance: p => p._d.mortgageBal, equity: p => p._d.equityPct, years: p => p._d.yearsOwned, built: p => p.yearBuilt, taxes: p => p._d.taxDue, score: p => p._score, status: p => p.status }
   const sorted = sortRows(rows, st.sort, getters)
+  // Upcoming foreclosures still missing the notice details (lender) or never researched.
+  const missing = mode === 'foreclosures' ? rows.filter(p => p._d.daysToSale >= 0 && (!p.foreclosure?.mortgagee || !S.researched(p))) : []
 
   const cols = [
     { key: 'address', label: t('c.address'), cls: 'addr', render: p => `<div class="addr-ph">${thumb(p)}<div><b>${catDot(catOf(p))}${esc(p.address)}</b><span>${esc(p.zip)} · ${esc(p.type || '')}</span></div></div>` },
@@ -76,6 +78,7 @@ export function leads(el, mode0, params = {}) {
     <button data-sec="fc" class="${sec === 'fc' ? 'on' : ''}">🔴 ${esc(t('ls.fc'))} <b>${nFc}</b></button>
     <button data-sec="other" class="${sec === 'other' ? 'on' : ''}">📋 ${esc(t('ls.other'))} <b>${P.length - nFc}</b></button>
     <button data-sec="all" class="${sec === 'all' ? 'on' : ''}">${esc(t('ls.all'))} <b>${P.length}</b></button>
+    ${mode === 'foreclosures' && missing.length && S.role?.() !== 'viewer' ? `<button class="btn sm gold" data-rsmiss style="margin-left:auto" title="${esc(t('ls.rs_hint'))}">🔎 ${esc(t('ls.rs_miss').replace('{n}', missing.length))}</button>` : ''}
   </div>
   <div class="chips fade-in" style="margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px">
     <button class="chip ${f.tag ? '' : 'on'}" data-tagc="">${esc(t('f.all'))}</button>
@@ -111,6 +114,12 @@ export function leads(el, mode0, params = {}) {
   if (st.view === 'table') tb.bind(el); else mountMap(el.querySelector('#lmap'), sorted, { onOpen: openDrawer })
   el.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('change', () => { f[inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value; leads(el, 'properties') }))
   el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { sec = b.dataset.sec; leads(el, 'properties') })
+  el.querySelector('[data-rsmiss]')?.addEventListener('click', async e => {
+    e.currentTarget.disabled = true
+    const { researchIds } = await import('../propdb.js')
+    await researchIds(missing.map(p => p.id))
+    leads(el, 'properties')
+  })
   el.querySelectorAll('[data-tagc]').forEach(b => b.onclick = () => { f.tag = b.dataset.tagc; leads(el, 'properties') })
   el.querySelector('[data-newp]').onclick = () => newProperty(mode)
   el.querySelector('[data-reset]').onclick = () => { for (const k in f) f[k] = typeof f[k] === 'boolean' ? false : ''; leads(el, 'properties') }

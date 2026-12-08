@@ -37,13 +37,31 @@ export default async function handler(req, res) {
     if ((flagged || []).some(c => e164(c.value) === peer)) return res.status(409).json({ code: 'dnc' })
     if (inQuietHours()) return res.status(409).json({ code: 'quiet_hours' })
     if (!me.orgs.sms_number) return res.status(503).json({ code: 'no_number' })
+    // Which company line it goes out from: the main number or one of the lines in Settings, Phone lines.
+    let from = me.orgs.sms_number
+    if (b.from && e164(b.from) !== e164(from)) {
+      const pl = (await (await db.rest(`settings?org_id=eq.${org}&key=eq.phoneLines&select=value`)).json().catch(() => []))?.[0]?.value
+      const ok = ((pl?.lines) || []).some(l => e164(l.number) === e164(b.from))
+      if (!ok) return res.status(400).json({ code: 'bad_from' })
+      from = e164(b.from)
+    }
     const host = req.headers['x-forwarded-host'] || req.headers.host
-    sent = await sendSms({ from: me.orgs.sms_number, to: peer, body: text, statusCallback: host ? `https://${host}/api/outreach/inbound?status=1` : undefined })
+    sent = await sendSms({ from, to: peer, body: text, statusCallback: host ? `https://${host}/api/outreach/inbound?status=1` : undefined })
   } else {
     if (!me.orgs.email_from) return res.status(503).json({ code: 'no_email' })
     sent = await sendEmail({ from: me.orgs.email_from, to: peer, subject: subject || me.orgs.name, body: text, replyTo: me.orgs.reply_to || undefined })
   }
-  if (!sent.ok) return res.status(502).json({ code: /not_configured/.test(sent.error) ? sent.error : 'send_failed', error: sent.error })
+  if (!sent.ok) {
+    // Plain reasons instead of "could not send" (Twilio error codes).
+    const c = +sent.code || 0, m = String(sent.error || '')
+    const code = /not_configured/.test(m) ? m
+      : c === 21610 ? 'opted_out'
+      : [21211, 21214, 21217, 21401, 21407, 21408, 21612, 21614].includes(c) ? 'bad_to'
+      : /balance|fund|suspend/i.test(m) || [20003, 20005, 21606].includes(c) ? 'no_credit'
+      : 'send_failed'
+    console.error('send sms', c, m)
+    return res.status(502).json({ code, error: m })
+  }
 
   const row = { org_id: org, parcel_id: parcelId, channel, direction: 'out', peer, subject: subject || null, body: text, status: sent.status, provider_id: sent.id || null, created_by: a.user.id, read: true }
   const ins = await db.rest('messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) })

@@ -26,6 +26,11 @@ export default async function handler(req, res) {
 
   // Click-to-call from the portal: what the customer hears right before the team member is connected.
   if (String(q.whisper || '') === '1') return res.status(200).send('<Response><Say voice="Polly.Joanna">This call may be recorded.</Say></Response>')
+  // Incoming call answered by the team: only the team member hears which line (department) the customer called.
+  if (q.dept !== undefined) {
+    const dept = String(q.dept || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/[^\w '&-]/g, '').trim().slice(0, 60)
+    return res.status(200).send(`<Response><Say voice="Polly.Joanna">${xml(dept ? dept + ' call.' : 'Company line call.')}</Say></Response>`)
+  }
 
   // The call ended: save the summary (and maybe have Jarvis call the team).
   if (String(q.status || '') === '1') {
@@ -72,7 +77,9 @@ export default async function handler(req, res) {
     const tx = cfg.transcribeTeam !== false
       ? `<Say voice="Polly.Joanna">This call may be recorded.</Say><Start><Transcription name="team" statusCallbackUrl="https://${xml(host)}/api/voice/transcript?id=${id}" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="${xml(process.env.TRANSCRIBE_LANG || 'multi')}" track="both_tracks" inboundTrackLabel="caller" outboundTrackLabel="team"/></Start>`
       : ''
-    return out(res, tx + `<Dial timeout="20" action="/api/voice/call?after=1&amp;id=${id}" callerId="${xml(p.From || to)}">${xml(fwd)}</Dial>`)
+    // The team member hears the department first ("Rentals call."), then is connected; the customer never hears it.
+    const dept = line?.label || cfg.mainLabel || 'Main line'
+    return out(res, tx + `<Dial timeout="20" action="/api/voice/call?after=1&amp;id=${id}" callerId="${xml(p.From || to)}"><Number url="${xml(`https://${host}/api/voice/call?dept=${encodeURIComponent(dept)}`)}">${xml(fwd)}</Number></Dial>`)
   }
   if (!aiReady) { await db.rest('voice_calls', { method: 'POST', body: JSON.stringify(row) }); return out(res, voicemail) }
   // The AI answers right here (no extra hop): greeting saved as the first turn, audio from the cache when it exists.
