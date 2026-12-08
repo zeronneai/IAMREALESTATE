@@ -663,6 +663,7 @@ const D = {
   'msg.e_email_not_configured': ['Email is not connected yet.', 'El correo todavía no está conectado.'],
   'msg.e_bad_to': ['That number can not receive texts (check it, or it may be a landline).', 'Ese número no puede recibir textos (revísalo, o puede ser fijo).'],
   'msg.e_no_credit': ['The texting account is out of credit. Let us know so we top it up.', 'La cuenta de textos se quedó sin saldo. Avísanos para recargarla.'],
+  'msg.e_region_blocked': ['The texting account is not allowed to text that country yet. Let us know and we turn it on.', 'La cuenta de textos todavía no tiene permiso para ese país. Avísanos y lo activamos.'],
   'msg.e_bad_from': ['That line is not set up for texting.', 'Esa línea no está configurada para textos.'],
   'msg.from': ['From', 'Desde'], 'msg.main_line': ['Main line', 'Línea principal'],
   'msg.e_send_failed': ['Could not send. Try again.', 'No se pudo enviar. Intenta de nuevo.'],

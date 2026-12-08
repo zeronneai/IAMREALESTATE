@@ -56,7 +56,8 @@ export default async function handler(req, res) {
     const c = +sent.code || 0, m = String(sent.error || '')
     const code = /not_configured/.test(m) ? m
       : c === 21610 ? 'opted_out'
-      : [21211, 21214, 21217, 21401, 21407, 21408, 21612, 21614].includes(c) ? 'bad_to'
+      : c === 21408 || c === 21612 ? 'region_blocked'
+      : [21211, 21214, 21217, 21401, 21407, 21614].includes(c) ? 'bad_to'
       : /balance|fund|suspend/i.test(m) || [20003, 20005, 21606].includes(c) ? 'no_credit'
       : 'send_failed'
     console.error('send sms', c, m)
