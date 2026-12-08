@@ -3,7 +3,7 @@
 // it is late (after the grace days). Only items with a phone and reminders on, never to people who replied STOP,
 // never for homes in eviction or vacant, at most once per step and month. Autopay items skip the "before" and "due" steps.
 import { sb, sendSms, sendEmail } from '../_lib/outreach.js'
-import { applies, dueOn, monthOf } from '../_lib/pay.js'
+import { applies, dueOn, monthOf, adjustmentsOf, adjustedAmount } from '../_lib/pay.js'
 import { TZ, jarvisText, jarvisCallPeople } from '../_lib/calls.js'
 import { pushOrg } from '../_lib/push.js'
 export const config = { maxDuration: 120 }
@@ -32,7 +32,7 @@ export default async function handler(req, res) {
     if (!step || (ob.stripe_autopay && step !== 'late')) { out.skipped++; continue }
     const pay = (await (await db.rest(`payments?obligation_id=eq.${ob.id}&period=eq.${period}&select=amount_paid,status`)).json().catch(() => []))?.[0]
     if (pay && pay.status !== 'partial') { out.skipped++; continue }
-    const owed = Math.round(((+ob.amount || 0) - (+pay?.amount_paid || 0)) * 100) / 100
+    const owed = Math.round((adjustedAmount(ob, period, await adjustmentsOf(db, [ob.id], [period])) - (+pay?.amount_paid || 0)) * 100) / 100
     if (owed < 1) { out.skipped++; continue }
     const phone = String(ob.party_phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
     let to = phone.length === 10 ? '+1' + phone : null
@@ -82,6 +82,7 @@ async function teamDigest(db, host, today, period) {
   if (!Array.isArray(all) || !all.length) return 0
   const pays = await (await db.rest(`payments?period=eq.${period}&select=obligation_id,amount_paid,status`)).json().catch(() => [])
   const paid = new Map((Array.isArray(pays) ? pays : []).map(p => [p.obligation_id, p]))
+  const adjs = await adjustmentsOf(db, all.map(o => o.id), [period])
   const homes = await (await db.rest('inventory?select=id,address')).json().catch(() => [])
   const addr = new Map((Array.isArray(homes) ? homes : []).map(h => [h.id, h.address]))
   const soon = addDays(today, 3)
@@ -89,7 +90,7 @@ async function teamDigest(db, host, today, period) {
   for (const ob of all) {
     if (['eviction', 'vacant'].includes(ob.situation) || !applies(ob, period)) continue
     const p = paid.get(ob.id); if (p && p.status !== 'partial') continue
-    const owed = Math.round(((+ob.amount || 0) - (+p?.amount_paid || 0)) * 100) / 100; if (owed < 1) continue
+    const owed = Math.round((adjustedAmount(ob, period, adjs) - (+p?.amount_paid || 0)) * 100) / 100; if (owed < 1) continue
     const due = dueOn(ob, period), lateDay = addDays(due, ob.grace_days ?? 5)
     const out = ob.direction === 'out'
     if (out && (ob.autopay || ob.stripe_autopay)) continue

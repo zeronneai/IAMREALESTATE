@@ -980,7 +980,7 @@ export async function reverseGeocode(lat, lng) {
 }
 
 // ---------- portfolio & finance: recurring payments and what was paid ----------
-let obls = [], pays = []
+let obls = [], pays = [], adjs = []
 const oblRow = r => ({ id: r.id, invId: r.inventory_id, kind: r.kind, dir: r.direction, party: r.party || '', amount: +r.amount || 0, freq: r.frequency, dueDay: r.due_day, dueDate: r.due_date, grace: r.grace_days ?? 5, autopay: !!r.autopay, account: r.account || '', payUrl: r.pay_url || '', active: r.active !== false, notes: r.notes || '', lien: r.lien || 1, unit: r.unit || '', situation: r.situation || 'normal', extRef: r.ext_ref || '', label: r.label || '', payToken: r.pay_token || '', stripeAutopay: !!r.stripe_autopay, stripePmLabel: r.stripe_pm_label || '', stripeLastError: r.stripe_last_error || '', partyPhone: r.party_phone || '', partyEmail: r.party_email || '', remind: r.remind !== false })
 export const IN_KINDS = ['rent', 'wrap', 'loan']
 export const dirOf = kind => (IN_KINDS.includes(kind) ? 'in' : 'out')
@@ -1031,11 +1031,43 @@ export function homeFacts(v) {
   }
 }
 export const payments = () => (MODE === 'demo' ? demoFin().payments : pays)
+// One month's adjustments: 'set' replaces the amount due that month; charges add, credits subtract.
+// The recurring amount and the other months never change.
+const adjRow = r => ({ id: r.id, oblId: r.obligation_id, period: r.period, kind: r.kind, amount: +r.amount || 0, reason: r.reason || '', at: r.created_at })
+export const ADJ_KINDS = ['late_fee', 'eviction_fee', 'charge', 'credit', 'discount', 'waive', 'set']
+export const adjCredit = k => ['credit', 'discount', 'waive'].includes(k)
+export const adjustments = () => (MODE === 'demo' ? (demoFin().adjustments ||= []) : adjs)
+export const adjFor = (obId, period) => adjustments().filter(a => a.oblId === obId && a.period === period).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+export function amountFor(ob, period) {
+  const list = adjFor(ob.id, period)
+  const set = list.filter(a => a.kind === 'set').pop()
+  let amt = set ? set.amount : +ob.amount || 0
+  for (const a of list) if (a.kind !== 'set') amt += adjCredit(a.kind) ? -Math.abs(a.amount) : Math.abs(a.amount)
+  return Math.max(0, Math.round(amt * 100) / 100)
+}
+export async function addAdjustment({ obId, period, kind, amount, reason }) {
+  if (!ADJ_KINDS.includes(kind)) throw new Error('kind')
+  const v = { obId, period, kind, amount: Math.abs(+amount || 0), reason: String(reason || '').trim().slice(0, 300) }
+  if (MODE === 'demo' || !sb) { adjustments().push({ oblId: v.obId, period: v.period, kind: v.kind, amount: v.amount, reason: v.reason, id: uid('adj'), at: new Date().toISOString() }); persist(); emit(); return }
+  const { error } = await sb.from('pay_adjustments').insert({ obligation_id: obId, period, kind, amount: v.amount, reason: v.reason || null })
+  if (error) throw new Error((/relation|schema cache/i.test(error.message) ? t('pf.e_sql') : t('team.e_error')) + ' (' + error.message + ')')
+  await loadFinance()
+}
+export async function removeAdjustment(id) {
+  if (MODE === 'demo' || !sb) { const l = adjustments(); const i = l.findIndex(a => a.id === id); if (i >= 0) l.splice(i, 1); persist(); emit(); return }
+  const { error } = await sb.from('pay_adjustments').delete().eq('id', id)
+  if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
+  await loadFinance()
+}
 export async function loadFinance() {
   if (!sb) return
   const [a, b] = await Promise.all([sb.from('obligations').select('*'), sb.from('payments').select('*').gte('period', monthStart(new Date(Date.now() - 400 * 86400e3)))])
   if (a.error) return
-  obls = (a.data || []).map(oblRow); pays = (b.data || []).map(payRow); emit()
+  obls = (a.data || []).map(oblRow); pays = (b.data || []).map(payRow)
+  // Charges and credits on single months (works before pay_adjustments.sql: just none).
+  const c = await sb.from('pay_adjustments').select('*').gte('period', monthStart(new Date(Date.now() - 400 * 86400e3)))
+  adjs = c.error ? [] : (c.data || []).map(adjRow)
+  emit()
 }
 // Does an obligation fall in this period (YYYY-MM-01)?
 export function applies(ob, period) {
@@ -1067,7 +1099,10 @@ export function periodItems(period) {
     if (!pay && ob.autopay && today() >= due && ob.dir === 'out') status = 'autopay'
     // Stripe autopay (tenant saved their card or bank): shown as automatic until the charge clears, unless it failed.
     if (!pay && ob.stripeAutopay && ob.dir === 'in' && status !== 'late' && !String(ob.stripeLastError || '').startsWith(period)) status = 'autopay'
-    out.push({ ob, inv: ob.invId ? db.inventory.find(v => v.id === ob.invId) || null : null, period, due, amount: ob.amount, pay, status })
+    const amount = amountFor(ob, period), adj = adjFor(ob.id, period)
+    // A month whose adjustments brought it to zero (waived) counts as settled.
+    if (!pay && adj.length && amount === 0) status = 'waived'
+    out.push({ ob, inv: ob.invId ? db.inventory.find(v => v.id === ob.invId) || null : null, period, due, amount, adj, pay, status })
   }
   return out.sort((a, b) => a.due.localeCompare(b.due))
 }

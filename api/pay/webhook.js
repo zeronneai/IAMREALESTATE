@@ -3,7 +3,7 @@
 //   checkout.session.async_payment_failed, payment_intent.succeeded, payment_intent.payment_failed (the last two are
 //   the automatic monthly charges). Its signing secret goes in Vercel as STRIPE_WEBHOOK_SECRET.
 // A card payment is marked received right away; a bank (ACH) payment when it clears (a few days).
-import { stripeSigOk, stripe } from '../_lib/pay.js'
+import { stripeSigOk, stripe, adjustmentsOf, adjustedAmount } from '../_lib/pay.js'
 import { sb } from '../_lib/outreach.js'
 
 // The signature is over the exact bytes Stripe sent, so read the raw stream (never touch req.body first:
@@ -38,7 +38,8 @@ async function recordPaid(db, { obligationId, period, due, cents, ref, payId, ba
   const prev = (await (await db.rest(`payments?obligation_id=eq.${ob.id}&period=eq.${period}&select=*`)).json().catch(() => []))?.[0]
   if (prev?.stripe_ref && String(prev.stripe_ref).includes(ref)) return 'duplicate'
   const got = Math.round(cents || 0) / 100, paid = Math.round(((+prev?.amount_paid || 0) + got) * 100) / 100
-  const row = { org_id: ob.org_id, obligation_id: ob.id, period, due_date: due || prev?.due_date || null, amount_due: +ob.amount || got, amount_paid: paid, paid_on: elpDay(), method: bank ? 'Stripe (bank)' : 'Stripe (card)', reference: String(payId || ref).slice(0, 200), status: paid + 0.01 >= (+ob.amount || 0) ? 'paid' : 'partial', notes: [prev?.notes, `Paid online with Stripe${email ? ' by ' + email : ''}`].filter(Boolean).join(' · ').slice(0, 500), stripe_ref: [prev?.stripe_ref, ref].filter(Boolean).join(' ').slice(0, 500) }
+  const dueAmt = adjustedAmount(ob, period, await adjustmentsOf(db, [ob.id], [period])) || got
+  const row = { org_id: ob.org_id, obligation_id: ob.id, period, due_date: due || prev?.due_date || null, amount_due: dueAmt, amount_paid: paid, paid_on: elpDay(), method: bank ? 'Stripe (bank)' : 'Stripe (card)', reference: String(payId || ref).slice(0, 200), status: paid + 0.01 >= dueAmt ? 'paid' : 'partial', notes: [prev?.notes, `Paid online with Stripe${email ? ' by ' + email : ''}`].filter(Boolean).join(' · ').slice(0, 500), stripe_ref: [prev?.stripe_ref, ref].filter(Boolean).join(' ').slice(0, 500) }
   const r = await savePay(db, 'payments?on_conflict=obligation_id,period', row, { Prefer: 'resolution=merge-duplicates' })
   if (!r.ok) throw new Error('save')
   return 'ok'

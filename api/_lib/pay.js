@@ -74,6 +74,24 @@ function dueOn(ob, period) {
 
 export { applies, dueOn, addMonths, monthOf }
 
+// Charges and credits the team put on single months (Cartera, Adjust). Same math as the portal:
+// 'set' replaces that month's amount, charges add, credits/discounts/waivers subtract. Empty if the table is missing.
+const CREDIT = new Set(['credit', 'discount', 'waive'])
+export async function adjustmentsOf(db, obIds, periods) {
+  const ids = [...new Set(obIds)].filter(Boolean); if (!ids.length) return []
+  const q = `pay_adjustments?obligation_id=in.(${ids.join(',')})${periods?.length ? `&period=in.(${[...new Set(periods)].join(',')})` : ''}&select=obligation_id,period,kind,amount,created_at&order=created_at.asc`
+  const r = await db.rest(q).catch(() => null)
+  if (!r?.ok) return []
+  return await r.json().catch(() => [])
+}
+export function adjustedAmount(ob, period, adjs) {
+  const list = (adjs || []).filter(a => a.obligation_id === ob.id && a.period === period)
+  const set = list.filter(a => a.kind === 'set').pop()
+  let amt = set ? +set.amount || 0 : +ob.amount || 0
+  for (const a of list) if (a.kind !== 'set') amt += CREDIT.has(a.kind) ? -Math.abs(+a.amount || 0) : Math.abs(+a.amount || 0)
+  return Math.max(0, Math.round(amt * 100) / 100)
+}
+
 // What this pay link is for right now: this month if it is not fully paid, otherwise the next one that is due.
 // Older months are not asked here (they may have been paid outside the portal); the team handles those.
 export async function payTarget(token) {
@@ -86,7 +104,8 @@ export async function payTarget(token) {
     db.rest(`payments?obligation_id=eq.${ob.id}&select=period,amount_due,amount_paid,status`).then(r => r.json()).catch(() => []),
   ])
   const now = monthOf(new Date())
-  const owed = p => { const pay = (pays || []).find(x => x.period === p); if (pay?.status === 'waived') return 0; return Math.max(0, Math.round(((+ob.amount || 0) - (+pay?.amount_paid || 0)) * 100) / 100) }
+  const adjs = await adjustmentsOf(db, [ob.id])
+  const owed = p => { const pay = (pays || []).find(x => x.period === p); if (pay?.status === 'waived') return 0; return Math.max(0, Math.round((adjustedAmount(ob, p, adjs) - (+pay?.amount_paid || 0)) * 100) / 100) }
   let period = null
   for (let i = 0; i <= 12 && !period; i++) { const p = addMonths(now, i); if (applies(ob, p) && owed(p) > 0) period = p }
   const cfg = await payConfig(db, ob.org_id)

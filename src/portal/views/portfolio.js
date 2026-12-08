@@ -17,7 +17,7 @@ export const pill = it => `<span class="pill ${CLS[it.status] || ''}">${esc(t((i
 export const obTitle = o => o.label || `${t('pf.k_' + o.kind)}${o.unit ? ' ' + o.unit : ''}`
 // Pay link of a bill: its own link, or the first saved rule whose word appears in the bill
 // (Settings "payLinks": [{ word: 'water', url }] so every water bill gets the water company link).
-const linkFor = ob => {
+export const linkFor = ob => {
   if (/^https?:\/\//i.test(ob.payUrl || '')) return ob.payUrl
   const hay = `${ob.label || ''} ${ob.party || ''} ${ob.notes || ''} ${obTitle(ob)} ${ob.kind || ''}`.toLowerCase()
   const r = (S.settings().payLinks || []).find(x => x.word && x.url && hay.includes(String(x.word).toLowerCase()))
@@ -181,6 +181,8 @@ export function payModal(it, done) {
 
 // ---------- Finance: what to pay, what to collect ----------
 let finTab = 'out'
+export const finDir = () => finTab
+export const setFinDir = d => { finTab = d === 'in' ? 'in' : 'out' }
 export function financeView(el) {
   const cur = S.monthStart(), prev = shiftMonth(cur, -1), next = shiftMonth(cur, 1)
   const all = [...S.periodItems(prev), ...S.periodItems(cur), ...S.periodItems(next)].filter(i => i.ob.dir === finTab)
@@ -203,7 +205,7 @@ export function financeView(el) {
     </div>`
   el.innerHTML = `
   <div class="pf-month fade-in"><div class="seg-mini"><button data-tab="out" class="${finTab === 'out' ? 'on' : ''}">${esc(t('fin.to_pay'))}</button><button data-tab="in" class="${finTab === 'in' ? 'on' : ''}">${esc(t('fin.to_collect'))}</button></div>
-    <span class="sp"></span>${finTab === 'in' ? `<button class="btn sm ghost" data-rr>${icon('upload')}${esc(t('rr.import'))}</button><button class="btn sm ghost" data-qc>💳 ${esc(t('pay.qc'))}</button>` : ''}${finTab === 'out' ? `<button class="btn sm ghost" data-paylinks>🔗 ${esc(t('pl2.btn'))}</button>` : ''}<button class="btn sm gold" data-bill>${icon('plus')}${esc(finTab === 'in' ? t('pf.add_item') : t('fin.add_bill'))}</button></div>
+    <div class="seg-mini"><button data-fm="board">${esc(t('fb.board'))}</button><button data-fm="list" class="on">${esc(t('fb.list'))}</button></div><span class="sp"></span>${finTab === 'in' ? `<button class="btn sm ghost" data-rr>${icon('upload')}${esc(t('rr.import'))}</button><button class="btn sm ghost" data-qc>💳 ${esc(t('pay.qc'))}</button>` : ''}${finTab === 'out' ? `<button class="btn sm ghost" data-paylinks>🔗 ${esc(t('pl2.btn'))}</button>` : ''}<button class="btn sm gold" data-bill>${icon('plus')}${esc(finTab === 'in' ? t('pf.add_item') : t('fin.add_bill'))}</button></div>
   <div class="pf-kpis fade-in">
     <div class="pf-kpi"><small>${esc(t('fin.g_late'))}</small><b class="${groups[0][1].length ? 'neg' : ''}">${money(sum(groups[0][1], i => i.amount))}</b><span class="muted">${groups[0][1].length} ${esc(t('fin.items'))}</span></div>
     <div class="pf-kpi"><small>${esc(t('fin.g_week'))}</small><b>${money(sum(groups[1][1], i => i.amount))}</b><span class="muted">${groups[1][1].length} ${esc(t('fin.items'))}</span></div>
@@ -212,6 +214,7 @@ export function financeView(el) {
   </div>
   ${groups.map(([g, l]) => l.length ? `<div class="card fade-in fin-group"><h3>${esc(t(g === 'done' && finTab === 'in' ? 'fin.g_done_in' : 'fin.g_' + g))} <span class="muted" style="font-weight:500">· ${l.length}</span></h3>${l.map(row).join('')}</div>` : '').join('') || `<div class="card"><p class="muted">${esc(t('fin.empty'))}</p></div>`}`
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { finTab = b.dataset.tab; financeView(el) })
+  el.querySelector('[data-fm="board"]')?.addEventListener('click', () => el.dispatchEvent(new CustomEvent('finmode', { bubbles: true, detail: 'board' })))
   el.querySelectorAll('[data-confirm]').forEach(b => b.onclick = async e => {
     e.stopPropagation(); b.disabled = true
     const [obId, per] = b.closest('[data-k]').dataset.k.split('|'), src = all.find(i => i.ob.id === obId && i.period === per)
