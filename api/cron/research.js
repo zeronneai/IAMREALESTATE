@@ -27,14 +27,16 @@ export default async function handler(req, res) {
   const cap = Math.max(0, Math.min(150, +(process.env.BATCHDATA_DAILY_MAX ?? 25)))
   const today = new Date().toISOString().slice(0, 10), stale = new Date(Date.now() - 14 * 86400e3).toISOString()
   // Notices are recorded in public records days after they are filed: homes still without the lender are looked up again every 3 days.
-  const stale3 = new Date(Date.now() - 3 * 86400e3).toISOString()
+  // Off until the team decides (spend): BATCHDATA_LENDER_RETRY=on.
+  const LENDER_RETRY = process.env.BATCHDATA_LENDER_RETRY === 'on'
+  const stale3 = new Date(Date.now() - (LENDER_RETRY ? 3 : 14) * 86400e3).toISOString()
   const fcs = await (await db.rest(`foreclosures?sale_date=gte.${today}&select=parcel_id,sale_date,mortgagee&order=sale_date.asc&limit=1000`)).json().catch(() => [])
   const noLender = new Set((Array.isArray(fcs) ? fcs : []).filter(f => !f.mortgagee).map(f => f.parcel_id))
   const ids = [...new Set((Array.isArray(fcs) ? fcs : []).map(f => f.parcel_id))]
   const todo = []
   for (let i = 0; i < ids.length; i += 100) {
     const rows = await (await db.rest(`parcels?id=in.(${ids.slice(i, i + 100).join(',')})&or=(research_at.is.null,research_at.lt.${encodeURIComponent(stale3)})&select=id,research_at,epcad_property_id,org_id,address,city,state,zip,notes,tags,year_built,sqft,beds,baths,lot_sqft,last_deed_date,last_sale_price,market_value,status,contacts(kind,value,provider)`)).json().catch(() => [])
-    if (Array.isArray(rows)) todo.push(...rows.filter(r => !r.research_at || r.research_at < stale || noLender.has(r.id)))
+    if (Array.isArray(rows)) todo.push(...rows.filter(r => !r.research_at || r.research_at < stale || (LENDER_RETRY && noLender.has(r.id))))
   }
   // Soonest auctions first.
   // Homes the team is working first (status moved past New, or phones they added themselves), then soonest auctions.
