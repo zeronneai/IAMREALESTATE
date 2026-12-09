@@ -6,6 +6,7 @@ import { initInvest } from './invest.js'
 import { initChat } from './chat.js'
 import { initVoiceCall } from './voicecall.js'
 import { wireLeadForms } from './leads.js'
+import { initWalk } from './walk.js'
 
 const TEAM = [
   { n: 'Gerardo "Jerry" Gonzalez', r: ['Founder', 'Fundador'], i: 'JG' },
@@ -123,4 +124,4 @@ onLang(renderPortfolio)
 document.getElementById('year').textContent = new Date().getFullYear()
 applyLang(initialLang())
 
-
+initWalk()

@@ -73,6 +73,7 @@ export function initListings({ onTour }) {
     const tax = price * 0.0225 / 12, ins = 140
     return pi + tax + ins
   }
+  window.__openListingBy = q => { const l = ACTIVE.find(x => String(x.street || '').toLowerCase().includes(String(q || '').toLowerCase())); if (!l) return false; open(l.id); return true }
   function open(id) {
     const l = ACTIVE.find(x => x.id === id); if (!l) return
     current = l
