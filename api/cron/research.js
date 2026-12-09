@@ -27,8 +27,8 @@ export default async function handler(req, res) {
   const cap = Math.max(0, Math.min(150, +(process.env.BATCHDATA_DAILY_MAX ?? 25)))
   const today = new Date().toISOString().slice(0, 10), stale = new Date(Date.now() - 14 * 86400e3).toISOString()
   // Notices are recorded in public records days after they are filed: homes still without the lender are looked up again every 3 days.
-  // Off until the team decides (spend): BATCHDATA_LENDER_RETRY=on.
-  const LENDER_RETRY = process.env.BATCHDATA_LENDER_RETRY === 'on'
+  // On by default (the team wants the notices as soon as they are recorded). BATCHDATA_LENDER_RETRY=off turns it off.
+  const LENDER_RETRY = process.env.BATCHDATA_LENDER_RETRY !== 'off'
   const stale3 = new Date(Date.now() - (LENDER_RETRY ? 3 : 14) * 86400e3).toISOString()
   const fcs = await (await db.rest(`foreclosures?sale_date=gte.${today}&select=parcel_id,sale_date,mortgagee&order=sale_date.asc&limit=1000`)).json().catch(() => [])
   const noLender = new Set((Array.isArray(fcs) ? fcs : []).filter(f => !f.mortgagee).map(f => f.parcel_id))
