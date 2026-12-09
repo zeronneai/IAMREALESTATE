@@ -48,6 +48,7 @@ export const dict = {
   'payw.t_rent': ['Rent', 'Renta'], 'payw.t_home': ['Home or mortgage payment', 'Pago de casa o hipoteca'], 'payw.t_other': ['Other payment', 'Otro pago'],
   'payw.send': ['Send', 'Enviar'],
   'dept.rent': ['Rentals', 'Rentas'],
+  'dept.rentman': ['Rentals & Management', 'Rentas y administración'],
   'lm.deposit': ['Deposit', 'Depósito'],
   'lm.call': ['Call', 'Llamar'],
   'lm.showing': ['Schedule a showing', 'Agenda una visita'],
