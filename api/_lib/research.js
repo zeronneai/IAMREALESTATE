@@ -126,6 +126,12 @@ export async function saveResearch(db, parcel, data, raw) {
   const tags = new Set(parcel.tags || []); if (t.delinquent) tags.add('tax_delinquent')
   const fill = {}
   for (const [k, v] of Object.entries(data.facts || {})) if (v != null && v !== '' && (parcel[k] == null || parcel[k] === '' || +parcel[k] === 0)) fill[k] = v
+  // Whatever the property database left empty comes from the county appraisal roll (EPCAD) when the home is matched.
+  if (parcel.epcad_property_id) {
+    const e = (await (await db.rest(`epcad_parcels?prop_id=eq.${encodeURIComponent(parcel.epcad_property_id)}&select=year_built,living_sqft,land_sqft,last_deed_date,market_value&limit=1`)).json().catch(() => []))?.[0]
+    const empty = k => fill[k] == null && (parcel[k] == null || parcel[k] === '' || +parcel[k] === 0)
+    if (e) for (const [k, v] of [['year_built', e.year_built], ['sqft', e.living_sqft], ['lot_sqft', e.land_sqft], ['last_deed_date', e.last_deed_date], ['market_value', e.market_value]]) if (v != null && v !== '' && +v !== 0 && empty(k)) fill[k] = v
+  }
   if (fill.market_value) tags.add('value_est')
   await db.rest(`parcels?id=eq.${pid}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...fill, notes, tags: [...tags], research: raw ? JSON.parse(JSON.stringify(raw).slice(0, 200000)) : null, research_at: new Date().toISOString() }) })
   return note
