@@ -1,3 +1,4 @@
+import { walkFor, openWalkViewer } from './walk.js'
 // Sample listings for the proposal. Fictional streets and prices. Replace with IAM inventory / IDX feed.
 import { t, getLang, onLang } from './i18n.js'
 import { submitLead, toast } from './leads.js'
@@ -98,7 +99,8 @@ export function initListings({ onTour }) {
         ${l.type !== 'rent' && l.price && !hasTerms(l) ? `<div class="lm-pay"><span>${t('lm.est')}</span><strong>${money(payment(l.price))}${t('homes.mo')}</strong><small>${t('lm.estD')}</small></div>` : ''}
         <div class="lm-actions">
           ${l.img.length >= 3 ? `<button type="button" class="btn btn-gold" id="lmPhotoTour">▶ ${t('lm.ptour')}</button>` : ''}
-          ${l.videoUrl ? `<button type="button" class="btn btn-gold" id="lmVideo">▶ ${t('lm.video_tour')}</button>` : ''}
+          ${walkFor(l.street) ? `<button type="button" class="btn btn-gold" id="lmWalk">🚶 ${t('lm.walk')}</button>` : ''}
+          ${l.videoUrl && !walkFor(l.street) ? `<button type="button" class="btn btn-gold" id="lmVideo">▶ ${t('lm.video_tour')}</button>` : ''}
           ${l.tourUrl ? `<button type="button" class="btn btn-gold" id="lmTour">${t('lm.tour')} <span aria-hidden="true">→</span></button>` : ''}
           <a class="btn btn-ghost-dark" href="tel:${l.type === 'rent' ? '+19153483560' : '+19152680716'}">${t('lm.call')} ${l.type === 'rent' ? '915 348 3560' : '915 268 0716'}</a>
         </div>
@@ -126,6 +128,7 @@ export function initListings({ onTour }) {
     })
     window.__fillAppt?.(body)
     body.querySelector('#lmPhotoTour')?.addEventListener('click', () => photoTour(l, priceLabel(l)))
+    body.querySelector('#lmWalk')?.addEventListener('click', () => openWalkViewer(walkFor(l.street), overlayHost()))
     body.querySelector('#lmVideo')?.addEventListener('click', () => {
       const ov = document.createElement('div'); ov.className = 'tour-ov'
       ov.innerHTML = `<button type="button" class="tour-x" aria-label="Close">×</button><video src="${l.videoUrl.replace(/"/g, '')}" controls autoplay playsinline style="max-width:94vw;max-height:86vh;border-radius:12px"></video>`
