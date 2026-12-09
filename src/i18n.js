@@ -49,6 +49,8 @@ export const dict = {
   'payw.send': ['Send', 'Enviar'],
   'dept.rent': ['Rentals', 'Rentas'],
   'dept.rentman': ['Rentals & Management', 'Rentas y administración'],
+  'lm.ptour': ['Photo tour', 'Recorrido en fotos'],
+  'lm.video_tour': ['Video tour', 'Video recorrido'],
   'lm.deposit': ['Deposit', 'Depósito'],
   'lm.call': ['Call', 'Llamar'],
   'lm.showing': ['Schedule a showing', 'Agenda una visita'],

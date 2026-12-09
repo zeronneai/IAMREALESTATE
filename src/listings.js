@@ -16,6 +16,8 @@ export const LISTINGS = [
 // Only real homes published from the portal (Portfolio > Website listing). No sample homes on the live site.
 let ACTIVE = []
 export let PORTFOLIO = []
+// An open <dialog> sits in the browser's top layer, so full-screen layers go inside it to show above it.
+const overlayHost = () => document.querySelector('dialog[open]') || document.body
 const imgSrc = s => (/^(https?:|data:)/.test(s) ? s : `/img/${s}.webp`)
 const money = n => '$' + Math.round(n).toLocaleString('en-US')
 const typeLabel = ty => t(ty === 'rent' ? 'type.rent' : ty === 'multi' ? 'type.multi' : 'type.sale')
@@ -84,8 +86,8 @@ export function initListings({ onTour }) {
         <h3 id="lmTitle" class="lm-price">${priceLabel(l)}</h3>
         <p class="laddr">${l.street}<br/><span>${l.area}, TX</span></p>
         <dl class="lm-specs">
-          <div><dt>${t('offer.beds')}</dt><dd>${l.beds}</dd></div>
-          <div><dt>${t('offer.baths')}</dt><dd>${l.baths}</dd></div>
+          <div><dt>${t('offer.beds')}</dt><dd>${l.beds || '–'}</dd></div>
+          <div><dt>${t('offer.baths')}</dt><dd>${l.baths || '–'}</dd></div>
           <div><dt>${t('offer.sqft')}</dt><dd>${l.sqft ? l.sqft.toLocaleString() : 'n/a'}</dd></div>
           ${l.year ? `<div><dt>${getLang() === 'es' ? 'Año' : 'Built'}</dt><dd>${l.year}</dd></div>` : ''}
         </dl>
@@ -94,6 +96,8 @@ export function initListings({ onTour }) {
         ${l.type !== 'rent' && hasTerms(l) ? termsBox(l) : ''}
         ${l.type !== 'rent' && l.price && !hasTerms(l) ? `<div class="lm-pay"><span>${t('lm.est')}</span><strong>${money(payment(l.price))}${t('homes.mo')}</strong><small>${t('lm.estD')}</small></div>` : ''}
         <div class="lm-actions">
+          ${l.img.length >= 3 ? `<button type="button" class="btn btn-gold" id="lmPhotoTour">▶ ${t('lm.ptour')}</button>` : ''}
+          ${l.videoUrl ? `<button type="button" class="btn btn-gold" id="lmVideo">▶ ${t('lm.video_tour')}</button>` : ''}
           ${l.tourUrl ? `<button type="button" class="btn btn-gold" id="lmTour">${t('lm.tour')} <span aria-hidden="true">→</span></button>` : ''}
           <a class="btn btn-ghost-dark" href="tel:${l.type === 'rent' ? '+19153483560' : '+19152680716'}">${t('lm.call')} ${l.type === 'rent' ? '915 348 3560' : '915 268 0716'}</a>
         </div>
@@ -120,11 +124,17 @@ export function initListings({ onTour }) {
       btn.disabled = false; toast(r.ok ? t('form.sent') : t('form.fail')); if (r.ok) f.reset()
     })
     window.__fillAppt?.(body)
+    body.querySelector('#lmPhotoTour')?.addEventListener('click', () => photoTour(l, priceLabel(l)))
+    body.querySelector('#lmVideo')?.addEventListener('click', () => {
+      const ov = document.createElement('div'); ov.className = 'tour-ov'
+      ov.innerHTML = `<button type="button" class="tour-x" aria-label="Close">×</button><video src="${l.videoUrl.replace(/"/g, '')}" controls autoplay playsinline style="max-width:94vw;max-height:86vh;border-radius:12px"></video>`
+      ov.querySelector('.tour-x').onclick = () => ov.remove(); overlayHost().append(ov)
+    })
     body.querySelector('#lmTour')?.addEventListener('click', () => {
       // The listing's own 3D tour (Matterport or similar), full screen inside the page.
       const ov = document.createElement('div'); ov.className = 'tour-ov'
       ov.innerHTML = `<button type="button" class="tour-x" aria-label="Close">×</button><iframe src="${l.tourUrl.replace(/"/g, '')}" allow="fullscreen; xr-spatial-tracking; gyroscope; accelerometer" allowfullscreen></iframe>`
-      ov.querySelector('.tour-x').onclick = () => ov.remove(); document.body.append(ov)
+      ov.querySelector('.tour-x').onclick = () => ov.remove(); overlayHost().append(ov)
     })
     if (!modal.open) modal.showModal()
   }
@@ -152,4 +162,38 @@ export function initListings({ onTour }) {
       render()
     },
   }
+}
+
+// Full-screen photo tour: one photo after another with a slow camera move, the address and price on screen.
+// Arrows, swipe or keys to move; space pauses; Esc closes.
+export function photoTour(l, price = '') {
+  const pics = l.img.map(imgSrc), N = pics.length, SEC = 5
+  let k = 0, paused = false, timer = null
+  const ov = document.createElement('div'); ov.className = 'ptour'
+  ov.innerHTML = `<div class="pt-stage"></div>
+    <div class="pt-top"><div><b>${l.street}</b><span>${price}${l.beds ? ' · ' + l.beds + ' ' + t('offer.beds') : ''}${l.baths ? ' · ' + l.baths + ' ' + t('offer.baths') : ''}</span></div><button type="button" class="pt-x" aria-label="Close">×</button></div>
+    <button type="button" class="pt-nav pt-prev" aria-label="Previous">‹</button><button type="button" class="pt-nav pt-next" aria-label="Next">›</button>
+    <div class="pt-bot"><button type="button" class="pt-play" aria-label="Pause">❚❚</button><div class="pt-bars">${pics.map(() => '<i><b></b></i>').join('')}</div><span class="pt-n mono"></span></div>`
+  const stage = ov.querySelector('.pt-stage'), bars = [...ov.querySelectorAll('.pt-bars i')]
+  const moves = ['ptA', 'ptB', 'ptC', 'ptD']
+  const show = () => {
+    const im = new Image(); im.src = pics[k]; im.alt = ''
+    im.className = 'pt-img'; im.style.animation = `${moves[k % 4]} ${SEC + 1.5}s ease-out forwards`
+    stage.append(im); requestAnimationFrame(() => im.classList.add('on'))
+    ;[...stage.children].slice(0, -2).forEach(x => x.remove())
+    bars.forEach((b, i) => { b.className = i < k ? 'done' : i === k ? 'now' : ''; b.firstChild.style.animationDuration = SEC + 's'; b.firstChild.style.animationPlayState = paused ? 'paused' : 'running' })
+    ov.querySelector('.pt-n').textContent = `${k + 1} / ${N}`
+    if (pics[k + 1]) new Image().src = pics[k + 1]
+    clearTimeout(timer); if (!paused) timer = setTimeout(() => go(1), SEC * 1000)
+  }
+  const go = d => { k = (k + d + N) % N; show() }
+  const close = () => { clearTimeout(timer); document.removeEventListener('keydown', key); ov.remove() }
+  const key = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.key === ' ') { e.preventDefault(); toggle() } }
+  const toggle = () => { paused = !paused; ov.querySelector('.pt-play').textContent = paused ? '▶' : '❚❚'; show() }
+  ov.querySelector('.pt-x').onclick = close
+  ov.querySelector('.pt-prev').onclick = () => go(-1); ov.querySelector('.pt-next').onclick = () => go(1)
+  ov.querySelector('.pt-play').onclick = toggle
+  let sx = null; ov.addEventListener('touchstart', e => { sx = e.touches[0].clientX }, { passive: true })
+  ov.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); sx = null })
+  document.addEventListener('keydown', key); overlayHost().append(ov); show()
 }

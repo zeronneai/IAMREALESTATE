@@ -585,3 +585,31 @@ footer .mark-img { height: 30px; }
 .pfw-ov img { max-width: 94vw; max-height: 86vh; border-radius: 12px; }
 .pfw-prev, .pfw-next { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 30px; cursor: pointer; }
 .pfw-prev { left: 16px; } .pfw-next { right: 16px; }
+
+/* Photo tour (full screen, slow camera move per photo) */
+.ptour { position: fixed; inset: 0; z-index: 10000; background: #000; color: #fff; overflow: hidden; }
+.pt-stage { position: absolute; inset: 0; }
+.pt-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; will-change: transform, opacity; }
+.pt-img.on { opacity: 1; }
+@keyframes ptA { from { transform: scale(1.02) translate(0, 0) } to { transform: scale(1.14) translate(-2%, -1.5%) } }
+@keyframes ptB { from { transform: scale(1.14) translate(2%, 1%) } to { transform: scale(1.03) translate(0, 0) } }
+@keyframes ptC { from { transform: scale(1.04) translate(-2%, 0) } to { transform: scale(1.12) translate(2%, -1%) } }
+@keyframes ptD { from { transform: scale(1.12) translate(0, -2%) } to { transform: scale(1.03) translate(-1%, 1.5%) } }
+.pt-top, .pt-bot { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 14px; padding: 18px 24px; z-index: 2; }
+.pt-top { top: 0; justify-content: space-between; background: linear-gradient(rgba(0,0,0,.65), transparent); }
+.pt-top b { display: block; font-size: 20px; }
+.pt-top span { opacity: .85; font-size: 15px; }
+.pt-top small { font-size: .7em; }
+.pt-bot { bottom: 0; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.pt-x, .pt-play { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--gold, #d4a843); color: #111; font-size: 22px; cursor: pointer; flex: none; }
+.pt-play { font-size: 15px; background: rgba(255,255,255,.18); color: #fff; }
+.pt-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(0,0,0,.35); color: #fff; font-size: 32px; cursor: pointer; }
+.pt-prev { left: 18px; } .pt-next { right: 18px; }
+.pt-bars { flex: 1; display: flex; gap: 4px; }
+.pt-bars i { flex: 1; height: 3px; background: rgba(255,255,255,.3); border-radius: 2px; overflow: hidden; }
+.pt-bars i b { display: block; height: 100%; width: 0; background: #fff; }
+.pt-bars i.done b { width: 100%; }
+.pt-bars i.now b { animation: ptbar linear forwards; }
+@keyframes ptbar { from { width: 0 } to { width: 100% } }
+.pt-n { font-size: 13px; opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .pt-img { animation: none !important; } }

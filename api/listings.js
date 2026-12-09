@@ -30,6 +30,7 @@ export default async function handler(req, res) {
       terms: { ownerFinance: !!l.owner_finance, down: num(l.down), monthly: num(l.monthly), rate: num(l.rate), years: num(l.term_years), note: String(l.terms_note || '').slice(0, 200) },
       photos: (l.photos || []).filter(u => /^https:\/\//.test(u)).slice(0, 20),
       deposit: num(l.deposit), tourUrl: /^https:\/\//.test(String(l.tour_url || '')) ? String(l.tour_url).slice(0, 500) : '',
+      videoUrl: /^https:\/\//.test(String(l.video_url || '')) ? String(l.video_url).slice(0, 500) : '',
     }
   })
   res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
