@@ -615,7 +615,7 @@ footer .mark-img { height: 30px; }
 @media (prefers-reduced-motion: reduce) { .pt-img { animation: none !important; } }
 
 /* Scroll walkthrough */
-.walk { position: relative; height: 420vh; background: #0d0c0a; }
+.walk { position: relative; height: 760vh; background: #0d0c0a; }
 .walk-stick { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 .walk canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .walk-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 60%, rgba(0,0,0,.7) 100%); pointer-events: none; }
