@@ -86,7 +86,7 @@ export function initWalk() {
 }
 
 // Homes that have a scroll walkthrough. The listing modal offers it as a button.
-export const WALKS = [{ match: 'terrington', base: '/walk/terrington', frames: 400 }]
+export const WALKS = [] // Terrington walkthrough paused: it was built from photos of a different house
 export const walkFor = street => WALKS.find(w => String(street || '').toLowerCase().includes(w.match))
 
 // Full-screen viewer: mouse wheel, finger drag, arrow keys or the slider move through the house.
