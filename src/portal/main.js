@@ -116,8 +116,17 @@ function shell() {
   mountBell(); listenCounty(); listenTaxes(); mountTaxBar(); listenLiens(); mountLienBar(); setTimeout(() => autoTraceForeclosures().finally(() => import('./countyfc.js').then(m => m.syncOpportunities()).then(n => n && import('./ui.js').then(u => u.toast(t('fc.opp').replace('{n}', n))))), 4000)
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang))
   $('[data-theme]')?.addEventListener('click', () => { const dark = !document.documentElement.classList.contains('dark'); document.documentElement.classList.toggle('dark', dark); try { localStorage.setItem('iam_theme', dark ? 'dark' : 'light') } catch {} ; shell(); route() })
-  $('[data-burger]').onclick = () => $('#side').classList.toggle('open')
-  $$('.nav a').forEach(a => a.addEventListener('click', () => $('#side').classList.remove('open')))
+  // Side menu (phone): opens with the burger, closes on a tap outside it, on Escape or on a link.
+  let menuScrim = document.querySelector('.menu-scrim')
+  if (!menuScrim) { menuScrim = document.createElement('div'); menuScrim.className = 'menu-scrim'; document.body.append(menuScrim) }
+  const setMenu = on => { $('#side').classList.toggle('open', on); menuScrim.classList.toggle('show', on) }
+  menuScrim.onclick = () => setMenu(false)
+  $('[data-burger]').onclick = e => { e.stopPropagation(); setMenu(!$('#side').classList.contains('open')) }
+  if (!window.__menuWired) { window.__menuWired = true
+    document.addEventListener('pointerdown', e => { const sd = document.getElementById('side'); if (sd?.classList.contains('open') && !sd.contains(e.target) && !e.target.closest('[data-burger]')) { sd.classList.remove('open'); document.querySelector('.menu-scrim')?.classList.remove('show') } })
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.getElementById('side')?.classList.remove('open'); document.querySelector('.menu-scrim')?.classList.remove('show') } })
+  }
+  $$('.nav a').forEach(a => a.addEventListener('click', () => setMenu(false)))
   const q = $('#q'), res = $('#qres')
   q.addEventListener('input', () => {
     const s = q.value.trim().toLowerCase()
@@ -143,7 +152,7 @@ function acctMenu(anchor) {
   m.style.left = Math.max(8, r.left) + 'px'; m.style.top = Math.max(8, r.top - m.offsetHeight - 8) + 'px'
   const close = () => { m.remove(); document.removeEventListener('mousedown', away) }
   const away = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) close() }
-  setTimeout(() => document.addEventListener('mousedown', away), 0)
+  setTimeout(() => { document.addEventListener('mousedown', away); document.addEventListener('touchstart', away, { passive: true }) }, 0)
   m.querySelector('[data-pw]').onclick = () => { close(); pwModal() }
   m.querySelector('[data-go]').onclick = () => { close(); $('#side').classList.remove('open'); location.hash = '#/settings' }
   m.querySelector('[data-out]')?.addEventListener('click', () => S.signOut())

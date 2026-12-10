@@ -61,10 +61,13 @@ export function toast(msg) {
 
 export function modal(html, onMount, opts = {}) {
   const m = document.createElement('div'); m.className = 'modal'
-  m.innerHTML = `<div class="box fade-in ${opts.wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`
+  m.innerHTML = `<div class="box fade-in ${opts.wide ? 'wide' : ''}" role="dialog" aria-modal="true"><button type="button" class="modal-x" data-close aria-label="Close">×</button>${html}</div>`
   document.body.append(m)
-  const close = () => m.remove()
-  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) close() })
+  const close = () => { m.remove(); document.removeEventListener('keydown', onKey) }
+  // Tap outside the window (pointer pressed and released on the backdrop) or the × closes it.
+  let downOut = false
+  m.addEventListener('pointerdown', e => { downOut = e.target === m })
+  m.addEventListener('click', e => { if ((e.target === m && downOut) || e.target.closest('[data-close]')) close() })
   const onKey = e => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey) } }
   document.addEventListener('keydown', onKey)
   onMount?.(m.firstElementChild, close)
