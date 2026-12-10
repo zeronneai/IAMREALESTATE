@@ -9,7 +9,7 @@
 //   POST /api/voice/call?status=1    the call ended (number status callback)
 import { e164, sb, twilioValid, orgByNumber } from '../_lib/outreach.js'
 import crypto from 'node:crypto'
-import { officeOpen, finishCall, openingText, gatherXml, speakXml, pickVoice, audioKey, audioUrl, audioCached } from '../_lib/calls.js'
+import { officeOpen, finishCall, openingText, gatherXml, speakXml, speakSafe, pickVoice, audioKey, audioUrl, audioCached } from '../_lib/calls.js'
 import { DEFAULT_AGENT } from '../_lib/voice.js'
 
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -92,6 +92,6 @@ export default async function handler(req, res) {
     const [cached] = await Promise.all([key ? audioCached(db, key) : false, db.rest('voice_calls', { method: 'POST', body: JSON.stringify(row) })])
     if (cached) speech = `<Play>${xml(audioUrl(db, key))}</Play>`
   } else await db.rest('voice_calls', { method: 'POST', body: JSON.stringify(row) })
-  speech = speech || speakXml(host, id, 0, text, lang)
+  speech = speech || await speakSafe(db, cfg, text, lang)
   return out(res, gatherXml(id, lang, speech, data.auto_lang))
 }

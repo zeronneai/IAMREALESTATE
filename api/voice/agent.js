@@ -3,7 +3,7 @@
 //   POST /api/voice/agent?id=<call>&status=1   when the call ends: duration, summary, follow up
 import { sb, twilioValid } from '../_lib/outreach.js'
 import { claude } from '../_lib/voice.js'
-import { callPrompt, speakXml, orgSettings, finishCall, openingText, gatherXml } from '../_lib/calls.js'
+import { callPrompt, speakSafe, orgSettings, finishCall, openingText, gatherXml } from '../_lib/calls.js'
 
 export const config = { maxDuration: 30 }
 const MAX_TURNS = 40
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
       ? `Hola, le llama la asistente virtual de ${cfg.company}${call.data?.address ? ' sobre la propiedad en ' + call.data.address : ''}. Por favor llámenos o escríbanos al ${cfg.callback || 'nueve uno cinco, dos cero seis, dos nueve uno seis'}. Gracias.`
       : `Hi, this is the virtual assistant from ${cfg.company}${call.data?.address ? ' about the property at ' + call.data.address : ''}. Please call or text us back at ${cfg.callback || 'nine one five, two zero six, two nine one six'}. Thank you.`
     await patch({ transcript: [{ role: 'agent', text: vm }], summary: lang === 'es' ? 'Buzón de voz: se dejó mensaje.' : 'Voicemail: message left.' })
-    return res.status(200).send(twiml(`${speakXml(host, id, 0, vm, lang)}<Hangup/>`))
+    return res.status(200).send(twiml(`${await speakSafe(db, cfg, vm, lang)}<Hangup/>`))
   }
 
   const tr = [...(call.transcript || [])]
@@ -74,7 +74,7 @@ export default async function handler(req, res) {
   await patch({ transcript: tr, status: 'in-progress', lang, data: { ...(call.data || {}), silences } })
   if (optout && call.phone) await db.rest('opt_outs', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ org_id: call.org_id, channel: 'call', peer: call.phone }) })
 
-  const speech = speakXml(host, id, n, reply, lang)
+  const speech = await speakSafe(db, cfg, reply, lang)
   if (end) return res.status(200).send(twiml(`${speech}<Hangup/>`))
   const gather = gatherXml(id, lang, speech, call.source === 'phone' && n === 0 && !!call.data?.auto_lang)
   return res.status(200).send(twiml(gather))

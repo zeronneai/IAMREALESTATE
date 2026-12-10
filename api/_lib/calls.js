@@ -93,9 +93,37 @@ ${d.goal ? `Goal of this call: ${d.goal}\n` : ''}If they say it is not a good ti
 
 // Spoken text for a turn: Cartesia link (signed) or Twilio's own voice if Cartesia is not set.
 export function speakXml(host, id, n, text, lang) {
-  const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   if (process.env.CARTESIA_API_KEY) return `<Play>https://${host}/api/voice/say?id=${id}&amp;n=${n}&amp;s=${sign(id, n)}</Play>`
+  return sayXml(text, lang)
+}
+// Twilio's own voice: always works, used when the custom voice can't be made.
+export function sayXml(text, lang) {
+  const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return `<Say voice="${lang === 'es' ? 'Polly.Mia-Neural' : 'Polly.Joanna-Neural'}" language="${lang === 'es' ? 'es-MX' : 'en-US'}">${x(text)}</Say>`
+}
+// Makes the custom voice audio before answering Twilio and saves it, so a voice failure never drops the call:
+// if the audio can't be made in time, the line is spoken with Twilio's own voice instead.
+export async function speakSafe(db, cfg, text, lang) {
+  const clean = String(text || '').replace(/[—–]/g, ', ').slice(0, 900)
+  if (!clean) return ''
+  if (!process.env.CARTESIA_API_KEY || !db?.ok) return sayXml(clean, lang)
+  try {
+    const voice = await pickVoice(cfg, lang).catch(() => null)
+    if (!voice) return sayXml(clean, lang)
+    const key = audioKey(clean, voice, lang)
+    const x = s => String(s).replace(/&/g, '&amp;')
+    if (await audioCached(db, key)) return `<Play>${x(audioUrl(db, key))}</Play>`
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000)
+    const r = await fetch('https://api.cartesia.ai/tts/bytes', {
+      method: 'POST', signal: ctl.signal,
+      headers: { Authorization: `Bearer ${process.env.CARTESIA_API_KEY}`, 'Cartesia-Version': process.env.CARTESIA_VERSION || '2026-08-14', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model_id: process.env.CARTESIA_MODEL || 'sonic-3.6', transcript: clean, voice: { id: voice }, language: lang, output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 16000 } }),
+    }).catch(() => null).finally(() => clearTimeout(tm))
+    if (!r?.ok) { console.error('voice: custom voice failed', r?.status); return sayXml(clean, lang) }
+    const buf = Buffer.from(await r.arrayBuffer())
+    if (await audioStore(db, key, buf)) return `<Play>${x(audioUrl(db, key))}</Play>`
+    return sayXml(clean, lang)
+  } catch (e) { console.error('voice:', e.message); return sayXml(clean, lang) }
 }
 
 export async function pickVoice(cfg, lang) {
