@@ -25,11 +25,11 @@ export default async function handler(req, res) {
   const db = sb(), q = req.query || {}
 
   // Click-to-call from the portal: what the customer hears right before the team member is connected.
-  if (String(q.whisper || '') === '1') return res.status(200).send('<Response><Say voice="Polly.Joanna">This call may be recorded.</Say></Response>')
+  if (String(q.whisper || '') === '1') return res.status(200).send('<Response><Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">This call may be recorded.</Say></Response>')
   // Incoming call answered by the team: only the team member hears which line (department) the customer called.
   if (q.dept !== undefined) {
     const dept = String(q.dept || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/[^\w '&-]/g, '').trim().slice(0, 60)
-    return res.status(200).send(`<Response><Say voice="Polly.Joanna">${xml(dept ? dept + ' call.' : 'Company line call.')}</Say></Response>`)
+    return res.status(200).send(`<Response><Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">${xml(dept ? dept + ' call.' : 'Company line call.')}</Say></Response>`)
   }
 
   // The call ended: save the summary (and maybe have Jarvis call the team).
@@ -47,7 +47,7 @@ export default async function handler(req, res) {
   const va = org ? (await (await db.rest(`settings?org_id=eq.${org.id}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {} : {}
   const cfg = { ...DEFAULT_AGENT, ...va, company: org?.name || DEFAULT_AGENT.company }
   const company = org?.name || 'I AM Real Estate'
-  const voicemail = `<Say voice="Polly.Joanna">Thanks for calling ${xml(company)}. We can't take your call right now. Please leave your name, number and the property address after the tone, or send us a text at this number.</Say><Record maxLength="120" playBeep="true" />`
+  const voicemail = `<Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">Thanks for calling ${xml(company)}. We can't take your call right now. Please leave your name, number and the property address after the tone, or send us a text at this number.</Say><Record maxLength="120" playBeep="true" />`
   const aiReady = !!(org && process.env.ANTHROPIC_API_KEY)
   const toAgent = id => `<Redirect method="POST">/api/voice/agent?id=${id}</Redirect>`
 
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
     // Live transcript of the call when the team answers (setting voiceAgent.transcribeTeam, on unless set to false).
     // Short notice first, since some states need both sides to know. Deepgram "multi" handles English and Spanish.
     const tx = cfg.transcribeTeam !== false
-      ? `<Say voice="Polly.Joanna">This call may be recorded.</Say><Start><Transcription name="team" statusCallbackUrl="https://${xml(host)}/api/voice/transcript?id=${id}" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="${xml(process.env.TRANSCRIBE_LANG || 'multi')}" track="both_tracks" inboundTrackLabel="caller" outboundTrackLabel="team"/></Start>`
+      ? `<Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">This call may be recorded.</Say><Start><Transcription name="team" statusCallbackUrl="https://${xml(host)}/api/voice/transcript?id=${id}" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="${xml(process.env.TRANSCRIBE_LANG || 'multi')}" track="both_tracks" inboundTrackLabel="caller" outboundTrackLabel="team"/></Start>`
       : ''
     // The team member hears the department first ("Rentals call."), then is connected; the customer never hears it.
     const dept = line?.label || cfg.mainLabel || 'Main line'

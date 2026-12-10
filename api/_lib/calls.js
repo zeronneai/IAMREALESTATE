@@ -99,7 +99,7 @@ export function speakXml(host, id, n, text, lang) {
 // Twilio's own voice: always works, used when the custom voice can't be made.
 export function sayXml(text, lang) {
   const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return `<Say voice="${lang === 'es' ? 'Polly.Mia-Neural' : 'Polly.Joanna-Neural'}" language="${lang === 'es' ? 'es-MX' : 'en-US'}">${x(text)}</Say>`
+  return `<Say voice="${lang === 'es' ? (process.env.TWILIO_VOICE_ES || 'Google.es-US-Chirp3-HD-Aoede') : (process.env.TWILIO_VOICE_EN || 'Google.en-US-Chirp3-HD-Aoede')}" language="${lang === 'es' ? 'es-US' : 'en-US'}">${x(text)}</Say>`
 }
 // Makes the custom voice audio before answering Twilio and saves it, so a voice failure never drops the call:
 // if the audio can't be made in time, the line is spoken with Twilio's own voice instead.

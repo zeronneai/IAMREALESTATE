@@ -74,7 +74,7 @@ export default async function handler(req, res) {
     const x = v => String(v).replace(/[<>&"]/g, '')
     // No recorded message is played to the customer (that would count as a prerecorded call); the team member is told
     // the call is transcribed and should mention it if the customer is outside Texas.
-    const twiml = `<Response><Say voice="Polly.Joanna">Connecting your call. It will be transcribed.</Say>`
+    const twiml = `<Response><Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">Connecting your call. It will be transcribed.</Say>`
       + `<Start><Transcription name="team" statusCallbackUrl="https://${x(host)}/api/voice/transcript?id=${id}" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="${x(process.env.TRANSCRIBE_LANG || 'multi')}" track="both_tracks" inboundTrackLabel="team" outboundTrackLabel="caller"/></Start>`
       + `<Dial callerId="${x(from)}" timeout="30" answerOnBridge="true"><Number>${x(to)}</Number></Dial></Response>`
     const form = new URLSearchParams({ To: e164(me.phone), From: from, Twiml: twiml, Timeout: '25' })
