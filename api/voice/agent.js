@@ -71,10 +71,12 @@ export default async function handler(req, res) {
   }
   tr.push({ role: 'agent', text: reply })
   const n = tr.length - 1
-  await patch({ transcript: tr, status: 'in-progress', lang, data: { ...(call.data || {}), silences } })
-  if (optout && call.phone) await db.rest('opt_outs', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ org_id: call.org_id, channel: 'call', peer: call.phone }) })
-
-  const speech = await speakSafe(db, cfg, reply, lang)
+  // Save the turn while the voice is being made, so the caller waits for one, not both.
+  const [speech] = await Promise.all([
+    speakSafe(db, cfg, reply, lang),
+    patch({ transcript: tr, status: 'in-progress', lang, data: { ...(call.data || {}), silences } }),
+    optout && call.phone ? db.rest('opt_outs', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ org_id: call.org_id, channel: 'call', peer: call.phone }) }) : null,
+  ])
   if (end) return res.status(200).send(twiml(`${speech}<Hangup/>`))
   const gather = gatherXml(id, lang, speech, call.source === 'phone' && n === 0 && !!call.data?.auto_lang)
   return res.status(200).send(twiml(gather))

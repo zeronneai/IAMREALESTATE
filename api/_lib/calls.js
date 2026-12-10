@@ -38,8 +38,9 @@ export function officeText(cfg) {
 }
 
 export async function orgSettings(db, orgId) {
-  const org = (await (await db.rest(`orgs?id=eq.${orgId}&select=id,name,sms_number,active`)).json().catch(() => []))?.[0] || null
-  const va = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.voiceAgent&select=value`)).json().catch(() => []))?.[0]?.value || {}
+  const [o, s] = await Promise.all([db.rest(`orgs?id=eq.${orgId}&select=id,name,sms_number,active`), db.rest(`settings?org_id=eq.${orgId}&key=eq.voiceAgent&select=value`)])
+  const org = (await o.json().catch(() => []))?.[0] || null
+  const va = (await s.json().catch(() => []))?.[0]?.value || {}
   return { org, cfg: { ...DEFAULT_AGENT, ...va, company: org?.name || DEFAULT_AGENT.company } }
 }
 
@@ -103,23 +104,27 @@ export function sayXml(text, lang) {
 }
 // Makes the custom voice audio before answering Twilio and saves it, so a voice failure never drops the call:
 // if the audio can't be made in time, the line is spoken with Twilio's own voice instead.
+// While the custom voice is failing (e.g. out of credits) skip it for a while so each turn answers fast.
+let voiceDownUntil = 0
+const voiceIds = {}
 export async function speakSafe(db, cfg, text, lang) {
   const clean = String(text || '').replace(/[—–]/g, ', ').slice(0, 900)
   if (!clean) return ''
-  if (!process.env.CARTESIA_API_KEY || !db?.ok) return sayXml(clean, lang)
+  if (!process.env.CARTESIA_API_KEY || !db?.ok || Date.now() < voiceDownUntil) return sayXml(clean, lang)
   try {
-    const voice = await pickVoice(cfg, lang).catch(() => null)
+    const vk = lang + '|' + (cfg['voice_' + lang] || cfg.voice || '')
+    const voice = voiceIds[vk] || (voiceIds[vk] = await pickVoice(cfg, lang).catch(() => null))
     if (!voice) return sayXml(clean, lang)
     const key = audioKey(clean, voice, lang)
     const x = s => String(s).replace(/&/g, '&amp;')
     if (await audioCached(db, key)) return `<Play>${x(audioUrl(db, key))}</Play>`
-    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000)
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 4000)
     const r = await fetch('https://api.cartesia.ai/tts/bytes', {
       method: 'POST', signal: ctl.signal,
       headers: { Authorization: `Bearer ${process.env.CARTESIA_API_KEY}`, 'Cartesia-Version': process.env.CARTESIA_VERSION || '2026-08-14', 'Content-Type': 'application/json' },
       body: JSON.stringify({ model_id: process.env.CARTESIA_MODEL || 'sonic-3.6', transcript: clean, voice: { id: voice }, language: lang, output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 16000 } }),
     }).catch(() => null).finally(() => clearTimeout(tm))
-    if (!r?.ok) { console.error('voice: custom voice failed', r?.status); return sayXml(clean, lang) }
+    if (!r?.ok) { console.error('voice: custom voice failed', r?.status); voiceDownUntil = Date.now() + 15 * 60 * 1000; return sayXml(clean, lang) }
     const buf = Buffer.from(await r.arrayBuffer())
     if (await audioStore(db, key, buf)) return `<Play>${x(audioUrl(db, key))}</Play>`
     return sayXml(clean, lang)
