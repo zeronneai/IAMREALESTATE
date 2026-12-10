@@ -77,7 +77,7 @@ export function personModal(person, done) {
       <label class="chk full"><input type="checkbox" name="dnd" ${p.dnd ? 'checked' : ''}> ${esc(t('ppl.dnd'))}</label>
       <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
         <span style="display:flex;gap:8px">${person ? `<button type="button" class="btn ghost danger" data-del>${esc(t('org.delete'))}</button>` : ''}${person && p.phone && !p.dnd ? `<button type="button" class="btn ghost" data-text>${icon('inbox')}${esc(t('ppl.text'))}</button>` : ''}${person ? `<button type="button" class="btn ghost" data-appt>${icon('calendar')}${esc(t('cal.book'))}</button>` : ''}${person && p.email ? `<button type="button" class="btn ghost" data-mail>${icon('mail')}${esc(t('ppl.mail'))}</button>` : ''}</span>
-        <span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('org.save'))}</button></span></div>
+        <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button>${!person ? `<button type="submit" class="btn ghost" data-savetext>${icon('inbox')}${esc(t('ppl.save_text'))}</button>` : ''}<button class="btn gold">${esc(t('org.save'))}</button></span></div>
     </form>`, (box, close) => {
     const f = box.querySelector('[data-f]')
     f.kind.onchange = () => { f.stage.innerHTML = `<option value="">n/a</option>` + stageOpts(f.kind.value).map(s => `<option>${esc(s)}</option>`).join('') }
@@ -90,7 +90,9 @@ export function personModal(person, done) {
       const v = Object.fromEntries(new FormData(f)), d = String(v.phone || '').replace(/\D/g, '')
       const phone = d.length === 10 ? '+1' + d : d.length === 11 && d[0] === '1' ? '+' + d : d ? '+' + d : ''
       if (!phone && !v.email && !v.first && !v.last) return toast(t('ppl.need'))
-      try { await S.savePerson({ ...p, ...v, phone, name: [v.first, v.last].filter(Boolean).join(' ') || p.name, tags: String(v.tags || '').split(',').map(x => x.trim()).filter(Boolean), dnd: !!v.dnd }); close(); toast(t('org.saved')); done() } catch (err2) { toast(err2.message) }
+      const andText = e.submitter?.hasAttribute('data-savetext')
+      if (andText && (!phone || v.dnd)) return toast(t('ppl.need_phone'))
+      try { await S.savePerson({ ...p, ...v, phone, name: [v.first, v.last].filter(Boolean).join(' ') || p.name, tags: String(v.tags || '').split(',').map(x => x.trim()).filter(Boolean), dnd: !!v.dnd }); close(); toast(t('org.saved')); done(); if (andText) startPeerConversation(phone, 'sms') } catch (err2) { toast(err2.message) }
     }
   })
 }

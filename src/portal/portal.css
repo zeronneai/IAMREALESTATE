@@ -711,7 +711,32 @@ textarea.notes, .tpl textarea { height: auto; padding: 12px; }
 .ib-comp .seg button { border: 0; background: #fff; padding: 0 14px; font: 600 13px var(--ui); cursor: pointer; }
 .ib-comp .seg button.on { background: var(--brand, var(--text)); color: var(--brand-ink, #fff); }
 .ib-none { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; }
-@media (max-width: 860px) { .inbox { grid-template-columns: 1fr; height: auto; } .ib-side { max-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); } .ib-msgs { min-height: 320px; } .bub { max-width: 88%; } }
+.ib-back { display: none; }
+.nm-list { display: grid; gap: 6px; }
+.nm-hit { display: grid; text-align: left; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; color: inherit; cursor: pointer; }
+.nm-hit small { color: var(--muted); font-size: 12px; }
+html.dark .nm-hit { background: var(--ink-2); }
+@media (max-width: 860px) {
+  .inbox { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 100%; height: calc(100dvh - var(--top) - 24px); min-height: 0; border-radius: 12px; }
+  .ib-side, .ib-main, .ib-list, .ib-th { min-width: 0; max-width: 100%; }
+  .ib-th { overflow: hidden; }
+  .ib-side { border-right: 0; min-height: 0; }
+  .ib-main { display: none; }
+  .inbox.mob-chat .ib-side { display: none; }
+  .inbox.mob-chat .ib-main { display: flex; }
+  .ib-back { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: var(--ink-2); font-size: 26px; line-height: 1; cursor: pointer; color: inherit; }
+  .ib-mhead { padding: 10px 12px; gap: 8px; }
+  .ib-mhead b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ib-mhead .btn { padding: 6px 10px; }
+  .ib-msgs { padding: 12px; min-height: 0; }
+  .bub { max-width: 88%; }
+  .ib-comp { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+  .ib-opts { flex-wrap: wrap; }
+  .ib-opts select { flex: 1 1 40%; font-size: 16px; }
+  .ib-write textarea { min-height: 44px; font-size: 16px; }
+  .ib-write .btn { flex: none; }
+  .ib-comp input { font-size: 16px; }
+}
 
 /* Follow ups */
 .seq-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
