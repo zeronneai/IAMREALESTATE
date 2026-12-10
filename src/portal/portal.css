@@ -1253,3 +1253,22 @@ table.dt.acc tbody tr > td:first-child { box-shadow: inset 4px 0 0 var(--acc, tr
 .x-del { background: none; border: 0; color: var(--muted, #8f897d); cursor: pointer; font-size: 12px; padding: 2px 5px; border-radius: 6px; line-height: 1; }
 .x-del:hover, .x-del.on { color: var(--bad, #c0392b); background: rgba(192,57,43,.08); }
 .log-item { position: relative; } .log-item .x-del { margin-left: auto; align-self: flex-start; }
+
+/* Modals and forms must never be wider than the phone screen */
+.modal { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.modal .box { min-width: 0; box-sizing: border-box; }
+.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid > * { min-width: 0; }
+@media (max-width: 640px) {
+  .modal { padding: 8px; align-items: end; }
+  .modal .box, .modal .box.wide { width: 100%; max-height: calc(100dvh - 16px); padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px; }
+  .form-grid, .review-item .form-grid, .kv, .mapper { grid-template-columns: minmax(0, 1fr); }
+  .modal input, .modal select, .modal textarea { font-size: 16px; }
+  .modal .form-grid .full > span { flex-wrap: wrap; }
+}
+.tbl-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 860px) {
+  html, body { overflow-x: hidden; }
+  .main { max-width: 100vw; overflow-x: hidden; }
+  .cal-head, .cal-bar, .view > .toolbar, .view .bar { flex-wrap: wrap; }
+}
