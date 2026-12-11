@@ -25,6 +25,17 @@ async function geocode(address, zip) {
 }
 
 // Buildings and nearby streets around the point, from OpenStreetMap.
+// Building outlines for the whole US (FEMA USA Structures, made from aerial imagery; buildings over 450 sq ft).
+async function structures(lat, lng) {
+  const u = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/ArcGIS/rest/services/USA_Structures_View/FeatureServer/0/query?' + new URLSearchParams({
+    geometry: `${lng},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
+    distance: '45', units: 'esriSRUnit_Meter', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultRecordCount: '30',
+  })
+  const r = await fetch(u, { signal: AbortSignal.timeout(10000) }).catch(() => null)
+  const j = r?.ok ? await r.json().catch(() => null) : null
+  if (!Array.isArray(j?.features)) { osmErr.push('fema:' + (r?.status || 'x') + (j?.error ? ':' + j.error.message : '')); return null }
+  return j.features.filter(f => f.geometry?.rings?.[0]?.length > 3).map(f => ({ ring: f.geometry.rings[0], attr: f.attributes || {} }))
+}
 const osmErr = []
 async function osm(lat, lng) {
   const q = `[out:json][timeout:20];(way["building"](around:70,${lat},${lng});way["highway"~"residential|tertiary|secondary|primary|unclassified|living_street"](around:90,${lat},${lng}););out geom;`
@@ -82,11 +93,13 @@ export default async function handler(req, res) {
   let footprint = null, source = 'estimate', street = null
   const dbg = { lat, lng, parcel: !!p.lat }
   if (lat && lng) {
-    const els = await osm(lat, lng)
+    const [fema, els] = await Promise.all([structures(lat, lng), osm(lat, lng)])
+    if (req.query?.debug) { dbg.fema = fema ? fema.length : 'failed'; dbg.attr = fema?.[0]?.attr ? Object.keys(fema[0].attr).slice(0, 20) : null }
     if (req.query?.debug) { dbg.osm = els ? els.length : 'failed'; dbg.err = osmErr.slice(0, 6); dbg.bld = els ? els.filter(e => e.tags?.building).length : 0 }
-    if (els) {
-      const bld = els.filter(e => e.tags?.building && e.geometry?.length > 3).map(e => {
-        const poly = e.geometry.map(g => toLocal(lat, lng, g.lat, g.lon)); if (poly.length > 1 && poly[0][0] === poly.at(-1)[0] && poly[0][1] === poly.at(-1)[1]) poly.pop()
+    if (els || fema) {
+      const raw = [...(fema || []).map(f => f.ring.map(([x, y]) => ({ lat: y, lon: x }))), ...(els || []).filter(e => e.tags?.building && e.geometry?.length > 3).map(e => e.geometry)]
+      const bld = raw.map(g0 => {
+        const poly = g0.map(g => toLocal(lat, lng, g.lat, g.lon)); if (poly.length > 1 && poly[0][0] === poly.at(-1)[0] && poly[0][1] === poly.at(-1)[1]) poly.pop()
         const c = cen(poly); return { poly, a: area(poly), d: Math.hypot(c[0], c[1]), hit: inside(poly, [0, 0]) }
       }).filter(b => b.a > 40 && b.a < 4000)
       // The building under the map point, else the biggest one close to it (garages and sheds are smaller).
@@ -94,9 +107,11 @@ export default async function handler(req, res) {
       if (pick) {
         const c = cen(pick.poly)
         footprint = pick.poly.map(([x, y]) => [Math.round((x - c[0]) * 100) / 100, Math.round((y - c[1]) * 100) / 100]); source = 'map'
+        // Other buildings on the same lot (detached garage, shed), placed around the house.
+        var extras = bld.filter(b => b !== pick && b.d < 22 && b.a < pick.a * 0.5).slice(0, 3).map(b => b.poly.map(([x, y]) => [Math.round((x - c[0]) * 100) / 100, Math.round((y - c[1]) * 100) / 100]))
         // Nearest street segment, to know which side is the front.
         let best = null
-        for (const e of els.filter(e => e.tags?.highway && e.geometry)) for (let i = 1; i < e.geometry.length; i++) {
+        for (const e of (els || []).filter(e => e.tags?.highway && e.geometry)) for (let i = 1; i < e.geometry.length; i++) {
           const a = toLocal(lat, lng, e.geometry[i - 1].lat, e.geometry[i - 1].lon), b = toLocal(lat, lng, e.geometry[i].lat, e.geometry[i].lon)
           const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
           const q = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(q[0] - c[0], q[1] - c[1])
@@ -114,7 +129,7 @@ export default async function handler(req, res) {
 
   let labels = photos.length ? (saved?.labels?.length === photos.length ? saved.labels : await labelPhotos(photos)) : null
   if (labels) labels = labels.slice(0, photos.length)
-  const out = { v: 3, footprint, source, street, lotSqft, sqft: livingSqft, labels, photosKey: photos.join('|').length }
+  const out = { v: 3, footprint, extras: typeof extras !== 'undefined' ? extras : [], source, street, lotSqft, sqft: livingSqft, labels, photosKey: photos.join('|').length }
   // Save it on the listing so the next visit is instant.
   if (source === 'map' || labels) await db.rest(`inventory?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ listing: { ...l, model3d: out } }) }).catch(() => {})
   res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
