@@ -99,6 +99,7 @@ export function initListings({ onTour }) {
         ${l.type !== 'rent' && l.price && !hasTerms(l) ? `<div class="lm-pay"><span>${t('lm.est')}</span><strong>${money(payment(l.price))}${t('homes.mo')}</strong><small>${t('lm.estD')}</small></div>` : ''}
         <div class="lm-actions">
           ${l.img.length >= 3 ? `<button type="button" class="btn btn-gold" id="lmPhotoTour">▶ ${t('lm.ptour')}</button>` : ''}
+          <button type="button" class="btn btn-gold" id="lmModel">🏠 ${t('lm.model3d')}</button>
           ${walkFor(l.street) ? `<button type="button" class="btn btn-gold" id="lmWalk">🚶 ${t('lm.walk')}</button>` : ''}
           ${l.videoUrl && !walkFor(l.street) ? `<button type="button" class="btn btn-gold" id="lmVideo">▶ ${t('lm.video_tour')}</button>` : ''}
           ${l.tourUrl ? `<button type="button" class="btn btn-gold" id="lmTour">${t('lm.tour')} <span aria-hidden="true">→</span></button>` : ''}
@@ -128,6 +129,7 @@ export function initListings({ onTour }) {
     })
     window.__fillAppt?.(body)
     body.querySelector('#lmPhotoTour')?.addEventListener('click', () => photoTour(l, priceLabel(l)))
+    body.querySelector('#lmModel')?.addEventListener('click', async () => { const m = await import('./model3d.js'); m.open3DModel(l, overlayHost()) })
     body.querySelector('#lmWalk')?.addEventListener('click', () => openWalkViewer(walkFor(l.street), overlayHost()))
     body.querySelector('#lmVideo')?.addEventListener('click', () => {
       const ov = document.createElement('div'); ov.className = 'tour-ov'
