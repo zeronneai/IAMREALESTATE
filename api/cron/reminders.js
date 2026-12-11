@@ -16,6 +16,35 @@ export function reminderText(a, org, tz = process.env.OUTREACH_TZ || 'America/De
   return String(org?.reminder_sms || TPL.en).replace(/\{\{(\w+)\}\}/g, (_, k) => vals[k] ?? '')
 }
 
+// One line about an appointment for the team: "Showing with Ana Lopez (915) 555-0101, Fri Dec 12 at 3:00 PM, 8533 Paddlefoot Ln."
+export function apptLine(a, tz = process.env.OUTREACH_TZ || 'America/Denver') {
+  const d = new Date(a.starts_at)
+  const when = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d)
+  const ph = String(a.with_phone || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')
+  const kind = String(a.kind || 'appointment').replace(/^./, c => c.toUpperCase())
+  const what = a.title && a.title.toLowerCase() !== String(a.kind || '').toLowerCase() ? a.title : kind
+  return `${what}${a.with_name ? ' with ' + a.with_name : ''}${ph ? ' ' + ph : ''}, ${when}${a.location ? ', ' + a.location : ''}.${a.assigned_name ? ' Assigned to ' + a.assigned_name + '.' : ''}`
+}
+
+// Jarvis reminds the team before each appointment (60 minutes before, or the appointment's own reminder time if longer).
+async function teamReminders(db, now) {
+  const soon = new Date(now.getTime() + 3 * 3600e3)
+  const q = `appointments?team_reminded_at=is.null&status=in.(scheduled,confirmed)&starts_at=gt.${encodeURIComponent(now.toISOString())}&starts_at=lte.${encodeURIComponent(soon.toISOString())}&select=*&limit=200`
+  const list = await (await db.rest(q)).json().catch(() => null)
+  if (!Array.isArray(list)) return { team: 0, team_error: 'team_reminded_at column missing?' }
+  const { jarvisText } = await import('../_lib/calls.js')
+  let team = 0
+  for (const a of list) {
+    const lead = Math.max(60, a.remind_minutes || 60)
+    const mins = Math.round((new Date(a.starts_at).getTime() - now.getTime()) / 60e3)
+    if (mins > lead) continue
+    const r = await jarvisText({ db, orgId: a.org_id, kind: 'appointments', text: `Reminder, in ${mins >= 60 ? Math.round(mins / 6) / 10 + ' h' : mins + ' min'}: ${apptLine(a)}` }).catch(() => 0)
+    await db.rest(`appointments?id=eq.${a.id}`, { method: 'PATCH', body: JSON.stringify({ team_reminded_at: new Date().toISOString() }) })
+    if (r) team++
+  }
+  return { team }
+}
+
 export default async function handler(req, res) {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'unauthorized' })
   const db = sb(); if (!db.ok) return res.status(503).json({ error: 'not_configured' })
@@ -24,7 +53,7 @@ export default async function handler(req, res) {
     `&select=id,org_id,starts_at,location,with_name,with_phone,remind_minutes,people(phone,dnd),orgs(name,active,sms_number,reminder_sms)&limit=200`
   const list = await (await db.rest(q)).json().catch(() => [])
   if (!Array.isArray(list)) return res.status(500).json({ error: 'query_failed', detail: list })
-  const out = { checked: list.length, sent: 0, skipped: 0, errors: [] }
+  const out = { checked: list.length, sent: 0, skipped: 0, errors: [], ...(await teamReminders(db, now).catch(e => ({ team_error: e.message }))) }
   const host = req.headers['x-forwarded-host'] || req.headers.host
   for (const a of list) {
     if (new Date(a.starts_at).getTime() - (a.remind_minutes || 60) * 60e3 > now.getTime()) continue // not yet

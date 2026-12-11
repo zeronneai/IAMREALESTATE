@@ -56,7 +56,7 @@ export async function settingsView(el) {
     </form></div>` : ''}
   <div class="grid-2">
     <div style="display:grid;gap:24px;align-content:start">
-      ${admin ? (() => { const jt = S.settings().jarvisTexts || {}, K = ['leads', 'calls', 'texts', 'payments', 'summary']
+      ${admin ? (() => { const jt = S.settings().jarvisTexts || {}, K = ['leads', 'appointments', 'calls', 'texts', 'payments', 'summary']
         // Each person gets only their topics. Nothing saved yet: the team's cells as a suggestion (press Save).
         const saved = Array.isArray(jt.people) && jt.people.length
         const ppl = saved ? jt.people : [
@@ -228,7 +228,7 @@ export async function settingsView(el) {
     }
     jtf.addEventListener('submit', async e => {
       e.preventDefault()
-      const K = ['leads', 'calls', 'texts', 'payments', 'summary']
+      const K = ['leads', 'appointments', 'calls', 'texts', 'payments', 'summary']
       const people = [...jtf.querySelectorAll('.jt-row')].map(r => ({ name: r.querySelector('[name=n]').value.trim(), phone: r.querySelector('[name=p]').value.replace(/[^\d+]/g, ''), lang: r.querySelector('[name=l]').value, kinds: K.filter(k => r.querySelector(`[name=k_${k}]`).checked), calls: ['leads', 'payments'].filter(k => r.querySelector(`[name=c_${k}]`).checked) }))
         .filter(p => p.phone.replace(/\D/g, '').length >= 10)
       try { await S.saveSettings({ jarvisTexts: { on: jtf.on.checked, people } }); toast(t('s.saved')); settingsView(el) } catch (err) { toast(err.message) }

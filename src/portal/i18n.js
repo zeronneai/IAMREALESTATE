@@ -178,6 +178,7 @@ const D = {
   'jt.default': ['Empty = it goes to {n}, the number calls ring first.', 'Si lo dejas vacío, le llega al {n}, el número donde suenan primero las llamadas.'],
   'jt.none': ['Add at least one cell.', 'Agrega al menos un celular.'],
   'jt.k_leads': ['New leads from the website', 'Leads nuevos de la página'],
+  'jt.k_appointments': ['Appointments: when one is booked, and a reminder before it', 'Citas: cuando se agenda una y un recordatorio antes'],
   'jt.k_calls': ['Calls Ava took, and hot calls', 'Llamadas que contestó Ava, y llamadas calientes'],
   'jt.k_texts': ['New texts and hot texts', 'Textos nuevos y textos calientes'],
   'jt.k_payments': ['Late payments', 'Pagos atrasados'],

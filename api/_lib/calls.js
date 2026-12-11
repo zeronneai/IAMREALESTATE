@@ -222,7 +222,7 @@ export async function alertTeam({ db, host, orgId, peer, reason, brief, kind = '
 //   Older format { to: [...], kinds: [...] } still works. With nothing set: the "Transfer to" cell, every topic.
 export async function jarvisPeople(db, orgId) {
   const cfg = (await (await db.rest(`settings?org_id=eq.${orgId}&key=eq.jarvisTexts&select=value`)).json().catch(() => []))?.[0]?.value || {}
-  const ALL = ['leads', 'calls', 'texts', 'payments', 'summary']
+  const ALL = ['leads', 'appointments', 'calls', 'texts', 'payments', 'summary']
   let people = (Array.isArray(cfg.people) ? cfg.people : []).map(p => ({ name: String(p.name || '').slice(0, 60), phone: e164(p.phone), kinds: Array.isArray(p.kinds) ? p.kinds : ALL, calls: Array.isArray(p.calls) ? p.calls : p.call ? ['payments'] : [], lang: p.lang === 'es' ? 'es' : 'en' })).filter(p => p.phone)
   if (!people.length) {
     let to = (Array.isArray(cfg.to) ? cfg.to : String(cfg.to || '').split(/[,;\n]/)).map(e164).filter(Boolean)
@@ -243,7 +243,8 @@ export async function jarvisText({ db, orgId, kind, text }) {
   const h = localHour(); if (h < 7 || h >= 22) return 0
   const { cfg, people } = await jarvisPeople(db, orgId)
   if (cfg.on === false) return 0
-  const to = [...new Set(people.filter(p => !kind || p.kinds.includes(kind)).map(p => p.phone))]
+  // Appointment notices go to everyone who gets lead alerts too, so saved settings from before keep working.
+  const to = [...new Set(people.filter(p => !kind || p.kinds.includes(kind) || (kind === 'appointments' && p.kinds.includes('leads'))).map(p => p.phone))]
   if (!to.length) return 0
   const org = (await (await db.rest(`orgs?id=eq.${orgId}&select=sms_number`)).json().catch(() => []))?.[0]
   if (!org?.sms_number) return 0

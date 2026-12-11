@@ -1330,6 +1330,9 @@ export async function saveAppointment(a) {
   const { data, error } = await q
   if (error) throw new Error(/relation|schema cache|column/i.test(error.message) ? t('cal.e_sql') + ' (' + error.message + ')' : error.message)
   const v = apptRow(data), i = appts.findIndex(x => x.id === v.id); if (i >= 0) appts[i] = v; else appts.push(v); emit()
+  // Jarvis texts the team about a new or moved appointment (does not block saving).
+  const ev = !old ? 'new' : old.start !== v.start ? 'moved' : null
+  if (ev && !['cancelled', 'done', 'no_show'].includes(v.status)) fetch('/api/appt-notify', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ id: v.id, event: ev }) }).catch(() => {})
 }
 export async function deleteAppointment(id) {
   if (MODE === 'demo' || !sb) { db.appts = demoAppts().filter(x => x.id !== id); persist(); emit(); return }
