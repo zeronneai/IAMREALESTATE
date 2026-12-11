@@ -25,13 +25,18 @@ async function geocode(address, zip) {
 }
 
 // Buildings and nearby streets around the point, from OpenStreetMap.
+const osmErr = []
 async function osm(lat, lng) {
-  const q = `[out:json][timeout:12];(way["building"](around:70,${lat},${lng});way["highway"~"residential|tertiary|secondary|primary|unclassified|living_street"](around:90,${lat},${lng}););out geom;`
-  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    const r = await fetch(host, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'iamrealestate.vercel.app' }, signal: AbortSignal.timeout(12000) }).catch(() => null)
-    if (r?.ok) { const j = await r.json().catch(() => null); if (j?.elements) return j.elements }
-  }
-  return null
+  const q = `[out:json][timeout:20];(way["building"](around:70,${lat},${lng});way["highway"~"residential|tertiary|secondary|primary|unclassified|living_street"](around:90,${lat},${lng}););out geom;`
+  const hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+  const tries = hosts.map(async host => {
+    const r = await fetch(`${host}?data=${encodeURIComponent(q)}`, { headers: { 'User-Agent': 'listing-3d-models/1.0', Accept: 'application/json' }, signal: AbortSignal.timeout(14000) }).catch(e => { osmErr.push(host.split('/')[2] + ':' + e.name); return null })
+    if (!r) throw 0
+    if (!r.ok) { osmErr.push(host.split('/')[2] + ':' + r.status); throw 0 }
+    const j = await r.json().catch(() => null); if (!j?.elements) { osmErr.push(host.split('/')[2] + ':json'); throw 0 }
+    return j.elements
+  })
+  return Promise.any(tries).catch(() => null)
 }
 
 async function labelPhotos(urls) {
@@ -78,7 +83,7 @@ export default async function handler(req, res) {
   const dbg = { lat, lng, parcel: !!p.lat }
   if (lat && lng) {
     const els = await osm(lat, lng)
-    if (req.query?.debug) dbg.osm = els ? els.length : 'failed'
+    if (req.query?.debug) { dbg.osm = els ? els.length : 'failed'; dbg.err = osmErr.slice(0, 6); dbg.bld = els ? els.filter(e => e.tags?.building).length : 0 }
     if (els) {
       const bld = els.filter(e => e.tags?.building && e.geometry?.length > 3).map(e => {
         const poly = e.geometry.map(g => toLocal(lat, lng, g.lat, g.lon)); if (poly.length > 1 && poly[0][0] === poly.at(-1)[0] && poly[0][1] === poly.at(-1)[1]) poly.pop()
