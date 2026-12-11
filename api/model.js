@@ -60,7 +60,7 @@ export default async function handler(req, res) {
 
   // Saved result from a previous visit (the outline and the photo labels do not change).
   const saved = l.model3d
-  if (saved && saved.v === 2 && saved.photosKey === photos.join('|').length) {
+  if (saved && saved.v === 3 && !req.query?.debug && saved.photosKey === photos.join('|').length) {
     res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800')
     return res.status(200).json({ ...saved, beds: +l.beds || 0, baths: +l.baths || 0, sqft: +l.sqft || saved.sqft || 0, photos, type: l.type || 'sale', commercial: /commercial/i.test(String(l.desc_en || '') + ' ' + String(l.terms_note || '')) })
   }
@@ -75,8 +75,10 @@ export default async function handler(req, res) {
   if (!lotSqft) { const m = String(p.legal_description || '').match(/\(([\d,]+)\s*SQ\s*FT\)/i); if (m) lotSqft = +m[1].replace(/,/g, '') }
 
   let footprint = null, source = 'estimate', street = null
+  const dbg = { lat, lng, parcel: !!p.lat }
   if (lat && lng) {
     const els = await osm(lat, lng)
+    if (req.query?.debug) dbg.osm = els ? els.length : 'failed'
     if (els) {
       const bld = els.filter(e => e.tags?.building && e.geometry?.length > 3).map(e => {
         const poly = e.geometry.map(g => toLocal(lat, lng, g.lat, g.lon)); if (poly.length > 1 && poly[0][0] === poly.at(-1)[0] && poly[0][1] === poly.at(-1)[1]) poly.pop()
@@ -105,10 +107,11 @@ export default async function handler(req, res) {
     footprint = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(q => q.map(v => Math.round(v * 100) / 100))
   }
 
-  const labels = photos.length ? await labelPhotos(photos) : null
-  const out = { v: 2, footprint, source, street, lotSqft, sqft: livingSqft, labels, photosKey: photos.join('|').length }
+  let labels = photos.length ? (saved?.labels?.length === photos.length ? saved.labels : await labelPhotos(photos)) : null
+  if (labels) labels = labels.slice(0, photos.length)
+  const out = { v: 3, footprint, source, street, lotSqft, sqft: livingSqft, labels, photosKey: photos.join('|').length }
   // Save it on the listing so the next visit is instant.
   if (source === 'map' || labels) await db.rest(`inventory?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ listing: { ...l, model3d: out } }) }).catch(() => {})
   res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
-  res.status(200).json({ ...out, beds: +l.beds || 0, baths: +l.baths || 0, photos, type: l.type || 'sale', commercial: /commercial/i.test(String(l.desc_en || '') + ' ' + String(l.terms_note || '')) })
+  res.status(200).json({ ...out, ...(req.query?.debug ? { dbg } : {}), beds: +l.beds || 0, baths: +l.baths || 0, photos, type: l.type || 'sale', commercial: /commercial/i.test(String(l.desc_en || '') + ' ' + String(l.terms_note || '')) })
 }
