@@ -55,7 +55,10 @@ export default async function handler(req, res) {
   if (String(q.after || '') === '1') {
     const id = /^[0-9a-f-]{36}$/i.test(String(q.id || '')) ? q.id : null
     if (p.DialCallStatus === 'completed') {
-      if (id) await db.rest(`voice_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ data: { answered: true }, summary: 'Answered by the team.', reviewed: true }) })
+      if (id) {
+        const prev = (await (await db.rest(`voice_calls?id=eq.${id}&select=data`)).json().catch(() => []))?.[0]?.data || {}
+        await db.rest(`voice_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ data: { ...prev, answered: true }, summary: 'Answered by the team.', reviewed: true }) })
+      }
       return out(res, '<Hangup/>')
     }
     // Nobody answered: stop the team transcript so the AI part is not written twice.

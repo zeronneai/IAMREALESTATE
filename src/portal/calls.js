@@ -64,7 +64,7 @@ export function callLeadModal(p, phone) {
 
 // Click-to-call: the portal rings MY cell first, and when I answer it connects me with the customer from the company
 // number I pick (the customer sees the company, not my cell). Logged, transcribed and summarized like any team call.
-export async function bridgeCall({ to, name = '', address = '', parcelId = null, dnc = false }) {
+export async function bridgeCall({ to, name = '', address = '', parcelId = null, dnc = false, from = '' }) {
   if (S.MODE === 'demo') return toast(t('call.demo'))
   const me = await myCallSettings()
   const lines = ((S.settings().phoneLines || {}).lines || []).map(l => l.number).filter(Boolean)
@@ -74,7 +74,7 @@ export async function bridgeCall({ to, name = '', address = '', parcelId = null,
     <p style="margin:0"><b>${esc(name || fmt(to))}</b>${address ? ' · ' + esc(address) : ''}<br><span class="mono">${esc(fmt(to))}</span></p>
     <form class="form-grid" data-br>
       <div class="f"><label>${esc(t('br.my'))}</label><input name="me" type="tel" value="${esc(fmt(me.phone || ''))}" placeholder="(915) 555-0123" required></div>
-      ${lines.length ? `<div class="f"><label>${esc(t('br.from'))}</label><select name="from"><option value="">${esc(t('br.main'))}</option>${[...new Set(lines)].map(n => `<option value="${esc(n)}">${esc(fmt(n))}${labels[n] ? ' · ' + esc(labels[n]) : ''}</option>`).join('')}</select></div>` : ''}
+      ${lines.length ? `<div class="f"><label>${esc(t('br.from'))}</label><select name="from"><option value="">${esc(t('br.main'))}</option>${[...new Set(lines)].map(n => `<option value="${esc(n)}" ${n === from ? 'selected' : ''}>${esc(fmt(n))}${labels[n] ? ' · ' + esc(labels[n]) : ''}</option>`).join('')}</select></div>` : ''}
       <p class="muted full" style="margin:0;font-size:12.5px">${esc(t('br.how'))}</p>
       <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">📞 ${esc(t('br.go'))}</button></div>
     </form>`, (box, close) => {

@@ -27,6 +27,7 @@ import { importer } from './views/importer.js'
 import { settingsView } from './views/settings.js'
 import { listenCounty, autoTraceForeclosures } from './countyfc.js'
 import { routeView } from './views/route.js'
+import { callsView } from './views/calls.js'
 
 const ROUTES = {
   dashboard: { icon: 'dashboard', render: el => dashboard(el) },
@@ -41,7 +42,8 @@ const ROUTES = {
   calendar: { icon: 'calendar', render: el => calendarView(el), still: true, count: () => S.appointments().filter(a => a.status !== 'cancelled' && new Date(a.start).toDateString() === new Date().toDateString()).length || '' },
   inbox: { icon: 'inbox', render: el => inbox(el), still: true, count: () => S.unreadCount() || '' },
   sequences: { icon: 'route', render: el => sequencesView(el), count: () => S.enrollments().filter(e => e.status === 'active').length || '' },
-  voice: { icon: 'phone', render: el => voiceView(el), still: true, count: () => S.voiceCalls().filter(c => !c.reviewed).length || '' },
+  calls: { icon: 'phone', render: el => callsView(el), still: true, count: () => S.voiceCalls().filter(c => !c.reviewed && ['phone', 'web'].includes(c.source)).length || '' },
+  voice: { icon: 'spark', render: el => voiceView(el), still: true },
   lists: { icon: 'lists', render: el => lists(el), count: () => S.lists().length },
   cartera: { icon: 'inventory', render: el => carteraView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
   inventory: { icon: 'inventory', hide: true, render: el => inventoryView(el), count: () => S.inventory().filter(v => v.status !== 'sold').length },
