@@ -146,23 +146,32 @@ export function oblModal(ob, invId, done, preset = null) {
 // Record a payment (or a rent received). Paid ones can be edited or undone.
 export function payModal(it, done) {
   const p = it.pay || {}, inbound = it.ob.dir === 'in'
+  // Which month this payment is for: the last 12 months and the next 2, so a late payment can go to the month it belongs to.
+  const es = getLang() === 'es', cur = S.monthStart()
+  const months = [...Array(14)].map((_, k) => shiftMonth(cur, 1 - k)).map(m => S.periodItems(m).find(i => i.ob.id === it.ob.id)).filter(Boolean)
+  const monLabel = i => new Date(i.period + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'long', year: 'numeric' }) + (i.pay ? (i.pay.status === 'partial' ? ' · ' + t('pf.owes') + ' ' + money(Math.max(0, i.amount - (i.pay.paid || 0))) : i.pay.status === 'waived' ? '' : ' · ' + t('pf.st_paid')) : '')
+  // A month already partly paid: what is typed now is added to what came in before.
+  const partial = p.status === 'partial', before = partial ? (+p.paid || 0) : 0, left = Math.max(0, it.amount - before)
   modal(`<h3>${esc(inbound ? t('pf.mark_received') : t('pf.mark_paid'))}</h3>
     <p class="muted" style="margin:0">${esc(what(it))}${it.inv ? ' · ' + esc(it.inv.address) : ''} · ${esc(t('pf.due'))} ${esc(date(it.due))} ${pill(it)}</p>
+    ${months.length > 1 ? `<div class="f"><label>${esc(t('pf.for_month'))}</label><select data-month>${months.map(i => `<option value="${i.period}" ${i.period === it.period ? 'selected' : ''}>${esc(monLabel(i))}</option>`).join('')}</select></div>` : ''}
+    ${partial ? `<p class="paylink" style="margin:0"><span>${esc(t('pf.already_paid'))} <b>${money(before)}</b> · ${esc(t('pf.owes'))} <b class="neg">${money(left)}</b></span></p>` : ''}
     ${it.ob.payUrl && !inbound ? `<a class="btn sm" href="${esc(it.ob.payUrl)}" target="_blank" rel="noopener">${esc(t('pf.open_pay'))} ↗</a>` : ''}
     ${inbound && it.ob.stripeAutopay ? `<div class="paylink"><b>🔁 ${esc(t('pay.auto_on'))}${it.ob.stripePmLabel ? ' · ' + esc(it.ob.stripePmLabel) : ''}</b><span class="muted">${esc(t('pay.auto_lead'))}</span>${it.ob.stripeLastError ? `<span class="neg">${esc(t('pay.auto_fail'))}: ${esc(it.ob.stripeLastError)}</span>` : ''}<div><button type="button" class="btn sm ghost" data-autooff>${esc(t('pay.auto_off'))}</button></div></div>` : ''}
     ${inbound && !it.pay ? `<div class="paylink"><b>💳 ${esc(t('pay.title'))}</b><span class="muted">${esc(t('pay.lead'))}</span>
       <div class="ib-row"><button type="button" class="btn sm gold" data-plcopy>${esc(t('pay.copy'))}</button><input data-plphone placeholder="${esc(t('pay.phone_ph'))}" style="flex:1;min-width:140px"><button type="button" class="btn sm" data-plsms>${esc(t('pay.sms'))}</button></div></div>` : ''}
     <form class="form-grid" data-pay>
-      <div class="f"><label>${esc(inbound ? t('pf.amount_received') : t('pf.amount_paid'))}</label><input name="paid" type="number" step="0.01" value="${esc(p.paid ?? it.amount)}" required></div>
-      <div class="f"><label>${esc(t('pf.paid_on'))}</label><input name="paidOn" type="date" value="${esc(p.paidOn || new Date().toISOString().slice(0, 10))}"></div>
+      <div class="f"><label>${esc(partial ? t('pf.amount_now') : inbound ? t('pf.amount_received') : t('pf.amount_paid'))}</label><input name="paid" type="number" step="0.01" value="${esc(partial ? left : p.paid ?? it.amount)}" required></div>
+      <div class="f"><label>${esc(t('pf.paid_on'))}</label><input name="paidOn" type="date" value="${esc(partial ? new Date().toISOString().slice(0, 10) : p.paidOn || new Date().toISOString().slice(0, 10))}"></div>
       <div class="f"><label>${esc(t('pf.method'))}</label><select name="method">${METHODS.map(m => `<option ${((p.method || (it.ob.autopay ? 'Autopay' : inbound ? 'RentRedi' : 'ACH')) === m) ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
       <div class="f"><label>${esc(t('pf.reference'))}</label><input name="reference" value="${esc(p.reference || '')}" placeholder="${esc(t('pf.reference_ph'))}"></div>
       <div class="f"><label>${esc(t('pf.late_fee'))}</label><input name="lateFee" type="number" step="0.01" value="${esc(p.lateFee || '')}"></div>
-      <div class="f"><label>${esc(t('d.notes'))}</label><input name="notes" value="${esc(p.notes || '')}"></div>
+      <div class="f"><label>${esc(t('d.notes'))}</label><input name="notes" value="${esc(partial ? '' : p.notes || '')}"></div>
       <div class="full" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${it.pay ? `<button type="button" class="btn ghost danger" data-undo>${esc(t('pf.undo'))}</button>` : `<button type="button" class="btn ghost" data-waive>${esc(t('pf.waive'))}</button>`}
         <span style="display:flex;gap:8px"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('org.save'))}</button></span></div>
     </form>`, (box, close) => {
     const f = box.querySelector('[data-pay]')
+    box.querySelector('[data-month]')?.addEventListener('change', e => { const n = months.find(i => i.period === e.target.value); if (n) { close(); payModal(n, done) } })
     const link = async () => { try { return await S.payLink(it.ob) } catch (err) { toast(err.message); return null } }
     box.querySelector('[data-autooff]')?.addEventListener('click', async () => { try { await S.stopAutopay(it.ob); toast(t('pay.auto_offed')); close() } catch (err) { toast(err.message) } })
     box.querySelector('[data-plcopy]')?.addEventListener('click', async () => { const u = await link(); if (!u) return; try { await navigator.clipboard.writeText(u); toast(t('pay.copied')) } catch { prompt(t('pay.copy'), u) } })
@@ -175,7 +184,7 @@ export function payModal(it, done) {
     })
     box.querySelector('[data-undo]')?.addEventListener('click', async () => { await S.undoPayment(it); close(); done() })
     box.querySelector('[data-waive]')?.addEventListener('click', async () => { await S.recordPayment(it, { paid: 0, status: 'waived', paidOn: new Date().toISOString().slice(0, 10), notes: f.notes.value }); close(); done() })
-    f.onsubmit = async e => { e.preventDefault(); try { await S.recordPayment(it, Object.fromEntries(new FormData(f))); close(); toast(inbound ? t('pf.saved_in') : t('pf.saved_out')); done() } catch (err) { toast(err.message) } }
+    f.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); if (partial) { const now = +v.paid || 0; v.paid = before + now; v.notes = [p.notes, `+${money(now)} ${v.paidOn}${v.method ? ' ' + v.method : ''}`, v.notes].filter(Boolean).join(' · ') }; try { await S.recordPayment(it, v); close(); toast(inbound ? t('pf.saved_in') : t('pf.saved_out')); done() } catch (err) { toast(err.message) } }
   })
 }
 

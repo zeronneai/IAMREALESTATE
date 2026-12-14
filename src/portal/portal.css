@@ -1375,3 +1375,19 @@ html.dark .cb-card { background: var(--card, #1c1b19); }
   .toolbar { flex-wrap: wrap; gap: 8px; }
   input, select, textarea { font-size: 16px; }
 }
+
+/* Money tiles never spill out of their box: they shrink to fit, and in pop-ups they sit 3 across with room to breathe. */
+.pf-kpi { min-width: 0; overflow: hidden; }
+.pf-kpi b { overflow-wrap: anywhere; font-size: clamp(18px, 2.2vw, 26px); }
+.pf-kpi small, .pf-kpi .muted { overflow-wrap: anywhere; }
+.modal .pf-kpis { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)) !important; gap: 10px; }
+.modal .pf-kpi { padding: 12px 14px; border-radius: 14px; }
+.modal .pf-kpi b { font-size: 20px; }
+.kpi { min-width: 0; overflow: hidden; }
+.kpi .v { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .pf-kpis { gap: 10px; } .pf-kpi { padding: 12px 14px; } .pf-kpi b { font-size: 20px; } }
+/* Pop-ups: content never wider than the window (long rows wrap instead of pushing everything off the edge). */
+.modal .box { grid-template-columns: minmax(0, 1fr); }
+.modal .box > * { min-width: 0; max-width: 100%; }
+.modal .paylink .ib-row { flex-wrap: wrap; }
+.modal .paylink .ib-row input { min-width: 0 !important; flex: 1 1 160px; }

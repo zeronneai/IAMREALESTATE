@@ -168,6 +168,8 @@ export function tenantModal(ob, done) {
   const acc = account(ob), inv = ob.invId ? S.inventory().find(v => v.id === ob.invId) : null
   const es = getLang() === 'es', canAdj = S.role?.() !== 'viewer'
   const again = () => tenantModal(S.obligations().find(o => o.id === ob.id) || ob, done)
+  // "Mark received" opens the oldest month that still owes money (a late payment goes to the month it is for), else this month.
+  const payIt = [...acc.hist].reverse().find(i => i.due <= today() && i.amount > 0 && (!i.pay || i.pay.status === 'partial')) || acc.cur
   modal(`<h3>${esc(ob.party || t('cart.no_tenant'))}</h3>
     <p class="muted" style="margin:0">${esc(inv?.address || t('pf.company_bill'))}${ob.unit ? ' · ' + esc(t('pf.unit')) + ' ' + esc(ob.unit) : ''} · ${esc(obTitle(ob))}${ob.partyPhone ? ' · ' + esc(ob.partyPhone) : ''}</p>
     <div class="pf-kpis" style="margin:4px 0">
@@ -177,24 +179,25 @@ export function tenantModal(ob, done) {
     </div>
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">${esc(t('adj.history'))}</b><span class="sp" style="flex:1"></span>${canAdj ? `<button class="btn sm gold" data-addc>+ ${esc(t('adj.add_charge'))}</button>` : ''}</div>
     <div class="tbl-wrap" style="max-height:300px"><table class="seq-tbl"><thead><tr><th>${esc(t('cart.period'))}</th><th>${esc(t('pf.due'))}</th><th class="num">${esc(t('pf.amount'))}</th><th class="num">${esc(t('cart.paid'))}</th><th>${esc(t('pf.method'))}</th><th></th><th></th></tr></thead><tbody>
-      ${acc.hist.map(i => `<tr><td>${esc(new Date(i.period + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'short', year: 'numeric' }))}</td><td>${esc(date(i.due))}</td><td class="num">${money(i.amount)}${i.adj?.length ? `<small class="dim" style="display:block" title="${esc(i.adj.map(a => adjLine(a)).join('\n'))}">${esc(t('adj.n').replace('{n}', i.adj.length))}</small>` : ''}</td><td class="num">${i.pay ? money(i.pay.paid) : ''}</td><td>${esc(i.pay?.method || '')}</td><td>${pill(i)}</td><td>${canAdj ? `<button class="btn sm ghost" data-adj="${esc(i.period)}">${esc(t('adj.adjust'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${esc(t('cart.no_hist'))}</td></tr>`}
+      ${acc.hist.map(i => `<tr><td>${esc(new Date(i.period + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'short', year: 'numeric' }))}</td><td>${esc(date(i.due))}</td><td class="num">${money(i.amount)}${i.adj?.length ? `<small class="dim" style="display:block" title="${esc(i.adj.map(a => adjLine(a)).join('\n'))}">${esc(t('adj.n').replace('{n}', i.adj.length))}</small>` : ''}</td><td class="num">${i.pay ? money(i.pay.paid) : ''}</td><td>${esc(i.pay?.method || '')}</td><td>${pill(i)}</td><td style="white-space:nowrap">${canAdj && (!i.pay || i.pay.status === 'partial') && i.amount > 0 ? `<button class="btn sm gold" data-payp="${esc(i.period)}">${esc(t('adj.record'))}</button> ` : ''}${canAdj ? `<button class="btn sm ghost" data-adj="${esc(i.period)}">${esc(t('adj.adjust'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${esc(t('cart.no_hist'))}</td></tr>`}
     </tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
       <button class="btn ghost" data-edit>${esc(t('seq.edit'))}</button>
       ${ob.partyPhone ? `<button class="btn ghost" data-rem>📱 ${esc(t('cart.send_rem'))}</button>` : ''}
-      ${acc.cur ? `<button class="btn gold" data-pay>${esc(acc.cur.pay ? t('seq.edit') + ' · ' + t('pf.mark_received') : t('pf.mark_received'))}</button>` : ''}
+      ${payIt ? `<button class="btn gold" data-pay>${esc(payIt.pay && payIt.pay.status !== 'partial' ? t('seq.edit') + ' · ' + t('pf.mark_received') : t('pf.mark_received'))}</button>` : ''}
     </div>`, (box, close) => {
     box.querySelector('[data-edit]').onclick = () => { close(); oblModal(ob, ob.invId, done) }
     box.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => { close(); adjustModal(ob, b.dataset.adj, done, again) })
     box.querySelector('[data-addc]')?.addEventListener('click', () => { close(); adjustModal(ob, null, done, again) })
-    box.querySelector('[data-pay]')?.addEventListener('click', () => { close(); payModal(acc.cur, done) })
+    box.querySelector('[data-pay]')?.addEventListener('click', () => { close(); payModal(payIt, done) })
+    box.querySelectorAll('[data-payp]').forEach(b => b.onclick = () => { const i = acc.hist.find(h => h.period === b.dataset.payp); if (i) { close(); payModal(i, done) } })
     box.querySelector('[data-rem]')?.addEventListener('click', async () => {
       const it = acc.next || acc.cur, first = String(ob.party || '').split(/\s+/)[0]
       let url = ''; try { url = await S.payLink(ob) } catch { /* link is optional */ }
       const body = (acc.owed > 0 ? t('cart.rem_late') : t('cart.rem_due')).replace('{name}', first ? ' ' + first : '').replace('{what}', obTitle(ob)).replace('{amount}', money(acc.owed > 0 ? acc.owed : it?.amount || ob.amount)).replace('{date}', it ? date(it.due) : '').replace('{url}', url ? ' ' + url : '')
       try { await S.sendMessage({ parcelId: inv?.parcelId || null, channel: 'sms', to: ob.partyPhone, body }); toast(t('pay.sent')) } catch (err) { toast(err.message) }
     })
-  })
+  }, { wide: true })
 }
 
 // One month of a rent or payment: change what is due that month, add charges (late fee, eviction, other) or
@@ -221,10 +224,11 @@ export function adjustModal(ob, period0, done, back) {
         <div class="f"><label>${esc(t('adj.type'))}</label><select name="kind">${S.ADJ_KINDS.map(k => `<option value="${k}">${esc(t('adj.k_' + k))}</option>`).join('')}</select></div>
         <div class="f"><label data-amtl>${esc(t('pf.amount'))}</label><input name="amount" type="number" step="0.01" min="0" required></div>
         <div class="f full"><label>${esc(t('adj.reason'))}</label><input name="reason" maxlength="300" required placeholder="${esc(t('adj.reason_ph'))}"></div>
-        <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-back>${esc(back ? t('adj.back') : t('adj.close'))}</button><button class="btn gold">${esc(t('adj.save'))}</button></div>
+        <div class="full" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn ghost" data-back>${esc(back ? t('adj.back') : t('adj.close'))}</button>${it && it.amount > 0 && (!it.pay || it.pay.status === 'partial') ? `<button type="button" class="btn" data-recp>💵 ${esc(t('adj.record_month'))}</button>` : ''}<button class="btn gold">${esc(t('adj.save'))}</button></div>
       </form>`
     box.querySelector('[data-per]').onchange = e => { period = e.target.value; paint(box, close) }
     box.querySelector('[data-back]').onclick = () => { close(); back?.() }
+    box.querySelector('[data-recp]')?.addEventListener('click', () => { close(); payModal(it, () => { done?.(); back?.() }) })
     const f = box.querySelector('[data-af]')
     const hint = () => {
       const k = f.kind.value

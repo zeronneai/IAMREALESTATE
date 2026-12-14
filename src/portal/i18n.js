@@ -58,6 +58,8 @@ const D = {
   'cart.paid_online': ['Paid online', 'Pagado en línea'],
   'cart.t_money': ['To pay / To collect', 'Por pagar / Por cobrar'],
   'cart.t_mortgages': ['Mortgage statements', 'Estados de hipoteca'],
+  'pf.for_month': ['Apply to month', 'Aplicar al mes'], 'pf.owes': ['owes', 'debe'], 'pf.already_paid': ['Already received for this month:', 'Ya se recibió de este mes:'], 'pf.amount_now': ['Amount received now', 'Monto que se recibe ahora'],
+  'adj.record': ['Record payment', 'Registrar pago'], 'adj.record_month': ['Record payment for this month', 'Registrar pago de este mes'],
   'adj.history': ['Payment history', 'Historial de pagos'],
   'adj.add_charge': ['Add charge', 'Agregar cargo'],
   'adj.adjust': ['Adjust', 'Ajustar'],
