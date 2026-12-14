@@ -98,6 +98,7 @@ function shell() {
         <a class="btn sm ghost app-btn" href="/" target="_blank" rel="noopener">🌐 ${esc(t('web.btn'))}</a>
         ${standalone() ? '' : `<button class="btn sm ghost app-btn" data-install>${icon('download')}${esc(t('app.btn'))}</button>`}
         <button class="acct" data-acct aria-haspopup="menu"><span class="av">${esc(initials(S.userEmail()))}</span><span class="who"><b>${esc(S.userEmail())}</b><small>${esc([S.orgName(), t('role.' + (S.role() || 'viewer'))].filter(Boolean).join(' · '))}</small></span></button>
+        <button class="btn sm ghost app-btn only-sm" data-theme2>${document.documentElement.classList.contains('dark') ? '☀️' : '🌙'} ${esc(t('theme.toggle'))}</button>
         ${credit()}
       </div>
     </aside>
@@ -112,7 +113,8 @@ function shell() {
       </header>
       <main class="view" id="view"></main>
     </div>
-  </div>`
+  </div>
+  <nav class="tabbar" aria-label="Quick">${[['dashboard', 'dashboard'], ['properties', 'properties'], ['inbox', 'inbox'], ['calls', 'phone']].filter(([k]) => allowed(k) && ROUTES[k]).map(([k, ic]) => `<a href="#/${k}" data-tab="${k}">${icon(ic)}<span>${esc(t('tab.' + k))}</span>${k !== 'properties' && ROUTES[k].count && ROUTES[k].count() ? `<i>${ROUTES[k].count()}</i>` : ''}</a>`).join('')}<button type="button" data-tabmore>${icon('menu')}<span>${esc(t('tab.more'))}</span></button></nav>`
   $('[data-acct]').onclick = e => acctMenu(e.currentTarget)
   $('[data-install]')?.addEventListener('click', installApp)
   mountBell(); listenCounty(); listenTaxes(); mountTaxBar(); listenLiens(); mountLienBar(); setTimeout(() => autoTraceForeclosures().finally(() => import('./countyfc.js').then(m => m.syncOpportunities()).then(n => n && import('./ui.js').then(u => u.toast(t('fc.opp').replace('{n}', n))))), 4000)
@@ -124,6 +126,12 @@ function shell() {
   const setMenu = on => { $('#side').classList.toggle('open', on); menuScrim.classList.toggle('show', on) }
   menuScrim.onclick = () => setMenu(false)
   $('[data-burger]').onclick = e => { e.stopPropagation(); setMenu(!$('#side').classList.contains('open')) }
+  $('[data-tabmore]')?.addEventListener('click', e => { e.stopPropagation(); setMenu(!$('#side').classList.contains('open')) })
+  $('[data-theme2]')?.addEventListener('click', () => $('[data-theme]')?.click())
+  // Phone: the search is a button in the bar that opens the search field across the bar.
+  const sr = $('.search')
+  sr?.addEventListener('click', () => { if (innerWidth <= 860 && !sr.classList.contains('open')) { sr.classList.add('open'); $('#q').focus() } })
+  $('#q')?.addEventListener('blur', () => setTimeout(() => { if (!$('#q').value) sr.classList.remove('open') }, 150))
   if (!window.__menuWired) { window.__menuWired = true
     document.addEventListener('pointerdown', e => { const sd = document.getElementById('side'); if (sd?.classList.contains('open') && !sd.contains(e.target) && !e.target.closest('[data-burger]')) { sd.classList.remove('open'); document.querySelector('.menu-scrim')?.classList.remove('show') } })
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.getElementById('side')?.classList.remove('open'); document.querySelector('.menu-scrim')?.classList.remove('show') } })
@@ -176,6 +184,7 @@ let lastRoute = null
 function route() {
   const { route: r, q } = parseHash()
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r))
+  $$('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === r || (a.dataset.tab === 'properties' && r === 'foreclosures')))
   $('#title').textContent = t('nav.' + r)
   if (r !== 'settings') applyBrand(S.brand())
   document.title = `${t('nav.' + r)} · ${S.orgName() && !/^i am real estate$/i.test(S.orgName()) ? S.orgName() : 'IAM Portal'}`
