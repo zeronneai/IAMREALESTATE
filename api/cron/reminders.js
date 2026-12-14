@@ -38,6 +38,8 @@ async function teamReminders(db, now) {
     const lead = Math.max(60, a.remind_minutes || 60)
     const mins = Math.round((new Date(a.starts_at).getTime() - now.getTime()) / 60e3)
     if (mins > lead) continue
+    const { pushOrg } = await import('../_lib/push.js')
+    await pushOrg(db, a.org_id, 'leads', { title: `Appointment in ${mins >= 60 ? Math.round(mins / 6) / 10 + ' h' : mins + ' min'}`, body: apptLine(a), url: '/portal/#/calendar' }).catch(() => 0)
     const r = await jarvisText({ db, orgId: a.org_id, kind: 'appointments', text: `Reminder, in ${mins >= 60 ? Math.round(mins / 6) / 10 + ' h' : mins + ' min'}: ${apptLine(a)}` }).catch(() => 0)
     await db.rest(`appointments?id=eq.${a.id}`, { method: 'PATCH', body: JSON.stringify({ team_reminded_at: new Date().toISOString() }) })
     if (r) team++

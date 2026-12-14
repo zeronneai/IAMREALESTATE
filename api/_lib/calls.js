@@ -160,7 +160,9 @@ export async function finishCall({ db, host, call, p }) {
   }
   if (call.source === 'phone' && call.data?.answered) done.reviewed = true
   await db.rest(`voice_calls?id=eq.${call.id}`, { method: 'PATCH', body: JSON.stringify(done) })
-  if (call.source === 'phone' && talked) await pushOrg(db, call.org_id, 'leads', { title: `${data?.interest === 'hot' ? '🔥 ' : ''}Call from ${data?.name || call.phone || 'a caller'}`, body: done.summary || data?.summary || '', url: '/portal/#/voice' }).catch(() => 0)
+  const who = (call.phone || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')
+  if (call.source === 'phone' && talked) await pushOrg(db, call.org_id, 'leads', { title: `${data?.interest === 'hot' ? '🔥 ' : ''}Call from ${data?.name || who || 'a caller'}`, body: done.summary || data?.summary || '', url: '/portal/#/calls' }).catch(() => 0)
+  else if (call.source === 'phone' && !call.data?.answered) await pushOrg(db, call.org_id, 'leads', { title: `Missed call${who ? ' from ' + who : ''}`, body: `${call.data?.line ? call.data.line + '. ' : ''}Tap to call back.`, url: '/portal/#/calls' }).catch(() => 0)
   const hotCall = call.source === 'phone' && data && (data.interest === 'hot' || data.wants_human) && !data.do_not_contact
   if (call.source === 'phone' && talked && !call.data?.answered && !hotCall) await jarvisText({ db, orgId: call.org_id, kind: 'calls', text: `Ava took a ${call.data?.line ? call.data.line + ' ' : ''}call from ${data?.name || fmt(call.phone) || 'a caller'}${data?.name && call.phone ? ' ' + fmt(call.phone) : ''}: ${done.summary || data?.summary || 'no summary'} Details in the portal.` }).catch(() => 0)
   if (hotCall) await alertCall({ db, host, call, data }).catch(e => console.error('jarvis alert', e.message))
