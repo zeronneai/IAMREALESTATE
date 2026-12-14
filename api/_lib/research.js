@@ -110,6 +110,10 @@ export async function saveResearch(db, parcel, data, raw) {
       if (!fc.deed_of_trust_date && f.loanDate) patch.deed_of_trust_date = f.loanDate
       if (!fc.filing_date && f.recorded) patch.filing_date = f.recorded
       if (!fc.sale_location && f.auctionPlace) patch.sale_location = String(f.auctionPlace).slice(0, 200)
+      // The auction date must match the notice: the recorded auction date wins, and in Texas a sale can only
+      // happen on a first Tuesday at least 21 days after the notice was posted.
+      const sd = correctSaleDate(fc.sale_date, f.auction, f.recorded || fc.filing_date)
+      if (sd && sd !== fc.sale_date) patch.sale_date = sd
       if (Object.keys(patch).length) await db.rest(`foreclosures?id=eq.${fc.id}`, { method: 'PATCH', headers: H, body: JSON.stringify(patch) })
     }
   }
@@ -229,4 +233,25 @@ export async function scanNewForeclosures(db, org, { since, dry = false } = {}) 
   }
   const r = added.length ? await researchParcels(db, added) : { saved: 0, phones: 0 }
   return { found: props.length, upcoming: cand.length, added: added.length, researched: r.saved, phones: r.phones }
+}
+
+// First Tuesday of the month of d (YYYY-MM-DD), or of the next month if that day is before d.
+export function firstTuesdayOnOrAfter(d) {
+  let x = new Date(d + 'T12:00:00Z')
+  for (let k = 0; k < 3; k++) {
+    const ft = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1, 12)); while (ft.getUTCDay() !== 2) ft.setUTCDate(ft.getUTCDate() + 1)
+    if (ft >= new Date(d + 'T00:00:00Z')) return ft.toISOString().slice(0, 10)
+    x = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 1, 12))
+  }
+  return null
+}
+export function correctSaleDate(current, auction, recorded) {
+  const today = new Date().toISOString().slice(0, 10)
+  if (auction && /^\d{4}-\d{2}-\d{2}$/.test(auction) && auction >= today) return auction
+  if (current && recorded && /^\d{4}-\d{2}-\d{2}$/.test(String(recorded).slice(0, 10))) {
+    const min = new Date(String(recorded).slice(0, 10) + 'T12:00:00Z'); min.setUTCDate(min.getUTCDate() + 21)
+    const m = min.toISOString().slice(0, 10)
+    if (current < m) return firstTuesdayOnOrAfter(m)
+  }
+  return current
 }
