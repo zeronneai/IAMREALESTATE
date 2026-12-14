@@ -441,9 +441,18 @@ export async function importParcels(rows, { tag, source }) {
       if (row.owners?.length && !ex.owners?.length) ex.owners = row.owners
       if (row.foreclosure) {
         // A new sale date for a home we already have (postponed or reposted): record it as its own foreclosure row.
-        const isNew = !ex.foreclosure || ex.foreclosure.saleDate !== row.foreclosure.saleDate
+        // A notice read from its document corrects the upcoming sale we already have (the date in a list can be wrong).
+        const today = new Date().toISOString().slice(0, 10)
+        const fix = source === 'notice' && ex.foreclosure?.id && ex.foreclosure.saleDate >= today && ex.foreclosure.saleDate !== row.foreclosure.saleDate
+        const isNew = !fix && (!ex.foreclosure || ex.foreclosure.saleDate !== row.foreclosure.saleDate)
+        const f = row.foreclosure
+        const cols = { sale_date: f.saleDate, sale_location: f.saleLocation || null, source_url: f.sourceUrl || null,
+          ...(f.saleWindow ? { sale_time_window: f.saleWindow } : {}), ...(f.filingDate ? { filing_date: f.filingDate } : {}), ...(f.trustees?.length ? { trustees: f.trustees } : {}),
+          ...(f.mortgagee ? { mortgagee: f.mortgagee } : {}), ...(f.servicer ? { servicer: f.servicer } : {}), ...(f.originalLoan ? { original_loan_amount: f.originalLoan } : {}),
+          ...(f.dotDate ? { deed_of_trust_date: f.dotDate } : {}), ...(f.estBalance ? { est_loan_balance: f.estBalance } : {}), ...(f.instrument ? { instrument_number: f.instrument } : {}), ...(f.attorney ? { attorney_firm: f.attorney } : {}) }
+        if (fix && sb && isUuid(ex.foreclosure.id)) await sb.from('foreclosures').update(cols).eq('id', ex.foreclosure.id)
         ex.foreclosure = isNew ? { ...row.foreclosure } : { ...ex.foreclosure, ...row.foreclosure }
-        if (isNew && sb && isUuid(ex.id)) { const f = row.foreclosure; await sb.from('foreclosures').insert({ parcel_id: ex.id, sale_date: f.saleDate, sale_location: f.saleLocation || null, source_url: f.sourceUrl || null }) }
+        if (isNew && sb && isUuid(ex.id)) await sb.from('foreclosures').insert({ parcel_id: ex.id, ...cols })
       }
       if (row.contacts?.length) { const have = new Set((ex.contacts || []).map(c => c.value)); ex.contacts = [...(ex.contacts || []), ...row.contacts.filter(c => !have.has(c.value))] }
       if (tag) ex.tags = [...new Set([...(ex.tags || []), tag])]
