@@ -4,9 +4,9 @@
 -- y el remate es el primer martes del mes). Pega aquí el resultado completo.
 with fc as (
   select f.id, p.address, f.sale_date, f.filing_date, f.mortgagee, f.source_url,
-    (select min(v::text)::date from jsonb_path_query(coalesce(p.research, '{}'::jsonb), 'strict $.**.auctionDate') v
+    (select min(left(trim(both '"' from v::text), 10)::date) from jsonb_path_query(coalesce(p.research, '{}'::jsonb), 'strict $.**.auctionDate') v
        where v::text ~ '^"?\d{4}-\d{2}-\d{2}') as db_auction,
-    (select max(v::text)::date from jsonb_path_query(coalesce(p.research, '{}'::jsonb), 'strict $.**.recordingDate') v
+    (select max(left(trim(both '"' from v::text), 10)::date) from jsonb_path_query(coalesce(p.research, '{}'::jsonb), 'strict $.**.recordingDate') v
        where v::text ~ '^"?\d{4}-\d{2}-\d{2}') as db_recorded,
     substring(p.notes from 'auction (\d{4}-\d{2}-\d{2})') as note_auction
   from foreclosures f join parcels p on p.id = f.parcel_id
