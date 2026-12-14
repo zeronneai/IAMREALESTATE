@@ -83,6 +83,11 @@ export async function runDueSteps({ orgId = null, now = new Date(), limit = 300,
     else {
       const opt = await (await db.rest(`opt_outs?org_id=eq.${e.org_id}&channel=eq.${st.channel}&peer=eq.${encodeURIComponent(peer)}&select=peer`)).json()
       if (opt?.length) { await db.rest(`enrollments?id=eq.${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'opted_out' }) }); out.skipped++; continue }
+      // Numbers copied from a free people-search site may not be texted by automated tools (their terms): skip them.
+      if (st.channel === 'sms' && e.parcel_id) {
+        const man = await (await db.rest(`contacts?parcel_id=eq.${e.parcel_id}&kind=eq.phone&provider=eq.CyberBackgroundChecks&select=value`)).json().catch(() => [])
+        if ((man || []).some(c => String(c.value).replace(/\D/g, '').slice(-10) === peer.replace(/\D/g, '').slice(-10))) { await db.rest(`enrollments?id=eq.${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'done', last_error: 'manual_only_number' }) }); out.skipped++; continue }
+      }
       const body = fillTemplate(st.body, { owners: e.parcels?.owners || [], address: e.parcels?.address, sender: senders[e.org_id], company: e.orgs.name })
       if (st.channel === 'sms') sent = e.orgs.sms_number ? await sendSms({ from: e.orgs.sms_number, to: peer, body, statusCallback: host ? `https://${host}/api/outreach/inbound?status=1` : undefined }) : { ok: false, error: 'no_number' }
       else {

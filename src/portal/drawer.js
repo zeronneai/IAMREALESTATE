@@ -18,6 +18,17 @@ EP.ready().catch(() => {})
 const STATUSES = ['new', 'contacted', 'appointment', 'offer', 'under_contract', 'dead']
 let current = null
 
+// CyberBackgroundChecks (free people search): opened by the team, never fetched by the portal (their terms bar
+// automated access, and numbers found there may not be dialed or texted by automated tools).
+const slug = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const cbcUrl = p => `https://www.cyberbackgroundchecks.com/address/${slug(p.address)}/${slug(p.city || 'El Paso')}/${slug(p.state || 'TX')}`
+function cbcName(name) {
+  const n = String(name || '').replace(/\b(LLC|INC|TRUST|ESTATE|ETAL|ET AL|&.*)$/i, '').trim()
+  const parts = n.includes(',') ? [n.split(',')[1], n.split(',')[0]].map(x => x.trim()) : n.split(/\s+/)
+  const first = (n.includes(',') ? parts[0] : parts[0]) || '', last = (n.includes(',') ? parts[1] : parts[parts.length - 1]) || ''
+  return `https://www.cyberbackgroundchecks.com/people/${slug(first.split(' ')[0])}-${slug(last)}/tx/el-paso`
+}
+
 export function openDrawer(id) {
   current = id
   let scrim = $('.scrim'), dr = $('.drawer')
@@ -92,6 +103,9 @@ function render(dr) {
       <div style="display:grid;gap:8px;margin-top:10px">
         ${(p.contacts || []).length ? p.contacts.map(c => { const dnc = c.kind === 'phone' && (c.dnc || DNC.isDnc(c.value)); return `<div class="contact">${c.kind === 'phone' ? icon('phone', 'ic') : '@'} ${c.kind === 'phone' && !dnc ? `<a href="tel:${esc(c.value.replace(/\D/g, ''))}">${esc(c.value)}</a> <button class="linkish" data-bridge="${esc(c.value)}">📞 ${esc(t('br.call'))}</button> <button class="linkish" data-sms="${esc(c.value)}">SMS</button> <button class="linkish" data-aicall="${esc(c.value)}">${esc(t('call.ai'))}</button>` : c.kind === 'email' ? `<a href="mailto:${esc(c.value)}">${esc(c.value)}</a>` : `<span class="mono dnc-off">${esc(c.value)}</span>`}
           ${c.phoneType ? `<span class="pill">${esc(c.phoneType)}</span>` : ''}${dnc ? `<span class="pill bad">${esc(t('d.dnc'))}</span>` : ''}${c.litigator ? `<span class="pill bad">${esc(t('d.litigator'))}</span>` : ''}${c.confidence ? `<span class="dim mono" style="font-size:11px">${c.confidence}%</span>` : ''}${c.provider ? `<span class="dim" style="font-size:11px">${esc(/^(tracerfy|property-db|batch|skip|reiskip|datazapp|propstream|batchleads)/i.test(c.provider) ? t('d.pubrec') : c.provider)}${c.foundAt ? ' · ' + esc(date(c.foundAt)) : ''}</span>` : ''}${c.kind === 'phone' && !dnc ? `<button class="btn sm ghost" style="height:24px;font-size:11px;margin-left:auto" data-dnc="${esc(c.value)}">${esc(t('dnc.flag'))}</button>` : ''}<button class="x-del" data-rmc="${esc(c.value)}" title="${esc(t('ed.rm_phone'))}" style="${c.kind === 'phone' && !dnc ? '' : 'margin-left:auto'}">✕</button></div>` }).join('') : `<p class="muted" style="margin:0">${esc(t('d.no_contacts'))}</p>`}
+        <div class="cbc"><a class="btn sm ghost" target="_blank" rel="noopener" href="${esc(cbcUrl(p))}" data-cbc>🔎 ${esc(t('cbc.search'))}</a>
+          ${(p.owners || [])[0]?.name ? `<a class="btn sm ghost" target="_blank" rel="noopener" href="${esc(cbcName((p.owners || [])[0].name))}" data-cbc>👤 ${esc(t('cbc.owner'))}</a>` : ''}
+          <button type="button" class="btn sm ghost" data-cbcpaste>📋 ${esc(t('cbc.paste'))}</button></div>
         ${(p.contacts || []).some(c => c.kind === 'phone' && (c.dnc || DNC.isDnc(c.value))) ? `<div class="dnc-note">${esc(t('dnc.blocked'))}</div>` : ''}
         ${(p.contacts || []).some(c => c.kind === 'phone') ? `<div class="muted" style="font-size:11.5px">${esc(t('dnc.reminder'))}</div>` : ''}
       </div>
@@ -213,6 +227,21 @@ function render(dr) {
     await S.addContacts(p.id, [{ kind: isMail ? 'email' : 'phone', value: val, provider: src, foundAt: new Date().toISOString().slice(0, 10), dnc: !isMail && DNC.isDnc(val) }])
     await S.addActivity(p.id, 'contact', `${isMail ? 'Email' : 'Phone'} ${val} (${src})`)
   }
+  dr.querySelectorAll('[data-cbc]').forEach(a => a.addEventListener('click', () => S.addActivity(p.id, 'research', 'CyberBackgroundChecks search')))
+  dr.querySelector('[data-cbcpaste]')?.addEventListener('click', () => modal(`<h3>${esc(t('cbc.paste_t'))}</h3><p class="muted" style="margin:0">${esc(t('cbc.paste_lead'))}</p>
+    <form style="display:grid;gap:10px" data-cbcf><textarea name="txt" rows="6" placeholder="(915) 555-0123&#10;915-555-0456" required></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn gold">${esc(t('cbc.add'))}</button></div></form>`, (box, close) => {
+    box.querySelector('[data-cbcf]').onsubmit = async e => {
+      e.preventDefault()
+      const have = new Set((p.contacts || []).map(c => String(c.value).replace(/\D/g, '').slice(-10)))
+      const found = [...new Set((String(new FormData(e.target).get('txt')).match(/\(?\b\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}\b/g) || []).map(x => x.replace(/\D/g, '').slice(-10)))].filter(d => d.length === 10 && !have.has(d))
+      if (!found.length) return toast(t('cbc.none'))
+      const today = new Date().toISOString().slice(0, 10)
+      await S.addContacts(p.id, found.map(d => { const v = `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`; return { kind: 'phone', value: v, provider: 'CyberBackgroundChecks', manualOnly: true, foundAt: today, dnc: DNC.isDnc(v) } }))
+      await S.addActivity(p.id, 'contact', `${found.length} phone(s) from CyberBackgroundChecks`)
+      close(); toast(`${t('cbc.added')}: ${found.length}`)
+    }
+  }))
   $('[data-lf]', dr).onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); await S.addLien(p.id, { type: fd.get('type'), holder: fd.get('holder'), amount: +fd.get('amount') || 0, recorded: fd.get('recorded') || null }) }
   $('[data-epm]', dr).onclick = async () => { const patch = await EP.patchForAsync(p).catch(() => null); if (!patch) return toast(t('d.epcad_nomatch')); S.applyEnrichment(p.id, patch); S.addActivity(p.id, 'epcad', `EPCAD ${patch.epcadId}`); toast('EPCAD ✓') }
   dr.querySelectorAll('[data-rl]').forEach(a => a.addEventListener('click', () => S.addActivity(p.id, 'research', a.dataset.rl)))
