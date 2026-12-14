@@ -12,6 +12,7 @@ with fc as (
   from foreclosures f join parcels p on p.id = f.parcel_id
   where f.sale_date >= current_date
 )
+select * from (
 select address,
   sale_date as fecha_actual,
   coalesce(db_auction, note_auction::date) as fecha_base_datos,
@@ -24,4 +25,5 @@ select address,
   end as revision,
   coalesce(mortgagee, '') as lender
 from fc
-order by 5 = 'OK', 2, 1;
+) r
+order by (revision <> 'OK') desc, fecha_actual, address;
