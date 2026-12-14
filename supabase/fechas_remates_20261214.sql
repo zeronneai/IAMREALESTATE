@@ -24,4 +24,4 @@ select address,
   end as revision,
   coalesce(mortgagee, '') as lender
 from fc
-order by revision <> 'OK' desc, sale_date, address;
+order by 5 = 'OK', 2, 1;
