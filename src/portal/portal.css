@@ -1397,3 +1397,13 @@ html.dark .cb-card { background: var(--card, #1c1b19); }
 .toinv { border: 1px solid var(--line-2); background: transparent; color: var(--muted); font: 650 11.5px/1 var(--ui); padding: 6px 9px; border-radius: 999px; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .toinv:hover { border-color: var(--gold); color: var(--gold-2); }
 .toinv.on { border-color: rgba(76,175,80,.45); color: #5cc46a; }
+
+/* Inventory on/off slide in the properties table. */
+.invsw { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; font: 650 11.5px/1 var(--ui); color: var(--muted); white-space: nowrap; }
+.invsw input { position: absolute; opacity: 0; width: 0; height: 0; }
+.invsw .knob { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-2); transition: background .18s; flex: none; }
+.invsw .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .18s; }
+.invsw.on .knob, .invsw input:checked + .knob { background: #3fae55; }
+.invsw input:checked + .knob::after { transform: translateX(14px); }
+.invsw.on .lbl { color: #5cc46a; }
+.invsw input:focus-visible + .knob { outline: 2px solid var(--gold); outline-offset: 2px; }

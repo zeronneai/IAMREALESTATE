@@ -66,7 +66,7 @@ export function leads(el, mode0, params = {}) {
     { key: 'years', label: t('c.years'), num: true, render: p => p._d.yearsOwned ?? 'n/a' },
     { key: 'built', label: t('c.built'), num: true, render: p => p.yearBuilt || 'n/a' },
     { key: 'score', label: t('c.score'), num: true, render: p => scorePill(p._score) },
-    { key: 'status', label: t('c.status'), render: p => `<div class="st-cell">${statusPill(p.status)}${S.inventoryFor(p.id) ? `<a class="toinv on" data-rowact href="#/inventory" title="${esc(t('own.view'))}">✓ ${esc(t('own.inv_short'))}</a>` : `<button type="button" class="toinv" data-rowact data-toinv="${esc(p.id)}" title="${esc(t('own.title'))}">→ ${esc(t('own.inv_short'))}</button>`}</div>` },
+    { key: 'status', label: t('c.status'), render: p => { const on = !!S.inventoryFor(p.id); return `<div class="st-cell">${statusPill(p.status)}<label class="invsw ${on ? 'on' : ''}" data-rowact title="${esc(on ? t('own.sw_on') : t('own.sw_off'))}"><input type="checkbox" data-invsw="${esc(p.id)}" ${on ? 'checked' : ''}><span class="knob"></span><span class="lbl">${esc(t('own.inv_short'))}</span></label></div>` } },
   ]
   const tb = table({ rows: sorted, cols, sort: st.sort, onSort: k => { st.sort = st.sort.key === k ? { key: k, dir: -st.sort.dir } : { key: k, dir: ['score', 'equity', 'value', 'taxes', 'years'].includes(k) ? -1 : 1 }; leads(el, 'properties') }, onRow: openDrawer, accent: p => CAT[catOf(p)] })
 
@@ -122,7 +122,22 @@ export function leads(el, mode0, params = {}) {
   })
   el.querySelectorAll('[data-tagc]').forEach(b => b.onclick = () => { f.tag = b.dataset.tagc; leads(el, 'properties') })
   el.querySelector('[data-newp]').onclick = () => newProperty(mode)
-  el.querySelectorAll('[data-toinv]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = S.parcels().find(x => x.id === b.dataset.toinv); if (p) boughtModal(p, () => leads(el, 'properties')) })
+  el.querySelectorAll('[data-invsw]').forEach(cb => cb.onchange = async () => {
+    const p = S.parcels().find(x => x.id === cb.dataset.invsw); if (!p) return
+    if (cb.checked) {
+      // Slide on: it goes to Inventory right away (bought today, Acquisition). Numbers can be filled in later in Inventory.
+      try { await S.moveToInventory(p.id, {}); toast(t('own.done_sw')) } catch { cb.checked = false; toast(t('team.e_error')) }
+      return leads(el, 'properties')
+    }
+    // Slide off: take it out of Inventory, after a confirmation that says what goes with it.
+    cb.checked = true
+    const v = S.inventoryFor(p.id); if (!v) return leads(el, 'properties')
+    const money = (S.obligations?.() || []).some(o => o.invId === v.id) || (v.statements || []).length || v.purchasePrice
+    modal(`<h3>${esc(t('own.rm_title'))}</h3><p class="muted" style="margin:0">${esc(p.address)}</p><p style="margin:0">${esc(money ? t('own.rm_money') : t('own.rm_plain'))}</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn danger" data-rm>${esc(t('own.rm_go'))}</button></div>`, (box, close) => {
+      box.querySelector('[data-rm]').onclick = async () => { try { await S.deleteInventory(v.id); close(); toast(t('own.rm_done')); leads(el, 'properties') } catch { toast(t('team.e_error')) } }
+    })
+  })
   el.querySelector('[data-reset]').onclick = () => { for (const k in f) f[k] = typeof f[k] === 'boolean' ? false : ''; leads(el, 'properties') }
   el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.view = b.dataset.v; leads(el, 'properties') })
   el.querySelector('[data-selall]').onclick = () => { sorted.forEach(p => selection.add(p.id)); selChanged(); leads(el, 'properties') }
