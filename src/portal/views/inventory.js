@@ -56,7 +56,7 @@ export function inventoryView(el) {
       ${f.mortgagePay || f.balance ? `<div class="row"><span>${esc(t('hf.mortgage'))}${f.lender ? ' · ' + esc(f.lender) : ''}</span><b>${f.mortgagePay ? money(f.mortgagePay) + '/mo' : ''}${f.balance ? ' · ' + esc(t('hf.bal')) + ' ' + money(f.balance) : ''}</b></div>` : ''}
       ${f.rent || f.costs ? `<div class="row"><span>${esc(t('hf.cashflow'))}</span><b style="color:${f.cashflow >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(f.cashflow)}/mo</b></div>` : ''}` })()}
       <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span><b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b></div>
-      <a class="btn sm gold" href="#/home?id=${esc(v.id)}" data-hm>${esc(t('hm.open'))}</a>
+      <a class="btn sm gold" href="#/home?id=${esc(v.id)}" data-hm>${(n => n > 1 ? `${n} ${esc(t('un.units'))} · ` : '')(S.homeUnits(v.id).length)}${esc(t('hm.open'))}</a>
     </article>`
   }).join('')}</div>`
 

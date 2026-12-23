@@ -149,8 +149,8 @@ function shell() {
     const docs = S.docs().filter(d => hit(`${d.name} ${d.folder}`)).slice(0, 5)
     const leads = S.role() === 'finance' ? [] : S.parcels().filter(p => hit([p.address, p.zip, p.owners?.map(o => o.name).join(' '), p.foreclosure?.mortgagee, p.epcadId].join(' '))).slice(0, 8)
     const sec = (k, l) => l.length ? `<div class="qh">${esc(t(k))}</div>${l.join('')}` : ''
-    res.innerHTML = sec('q.homes', homes.map(([v, o]) => `<button data-go="#/home?id=${esc(v.id)}"><b>${esc(v.address)}</b> <span class="muted">${esc(o.map(x => x.party).filter(Boolean).slice(0, 2).join(', ') || v.tenant || '')}</span></button>`))
-      + sec('q.docs', docs.map(d => `<button data-go="#/home?id=${esc(d.invId)}&tab=documents"><b>${esc(d.name)}</b> <span class="muted">${esc(S.inventory().find(v => v.id === d.invId)?.address || '')}</span></button>`))
+    res.innerHTML = sec('q.homes', homes.map(([v, o]) => { const m = o.filter(x => x.unit && words.some(w => x.party.toLowerCase().includes(w))), u = m.length === 1 ? m[0].unit : ''; return `<button data-go="#/home?id=${esc(v.id)}${u ? '&u=' + encodeURIComponent(S.unitKey(u)) : ''}"><b>${esc(v.address)}${u ? ' ' + esc(u) : ''}</b> <span class="muted">${esc(m.length === 1 ? m[0].party : o.map(x => x.party).filter(Boolean).slice(0, 2).join(', ') || v.tenant || '')}</span></button>` }))
+      + sec('q.docs', docs.map(d => `<button data-go="#/home?id=${esc(d.invId)}${d.unit ? '&u=' + encodeURIComponent(S.unitKey(d.unit)) : ''}&tab=documents"><b>${esc(d.name)}</b> <span class="muted">${esc(S.inventory().find(v => v.id === d.invId)?.address || '')}</span></button>`))
       + sec('q.leads', leads.map(p => `<button data-id="${esc(p.id)}"><b>${esc(p.address)}</b> <span class="muted">${esc(p.zip)} · ${esc(p.owners?.[0]?.name || '')}</span></button>`))
       || `<button disabled class="muted">0 ${esc(t('rows'))}</button>`
     res.hidden = false

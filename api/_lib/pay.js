@@ -60,6 +60,7 @@ function applies(ob, period) {
   const start = ob.due_date ? ob.due_date.slice(0, 7) + '-01' : null
   if (ob.frequency === 'once') return !!start && start === period
   if (start && period < start) return false
+  if (ob.end_date && dueOn(ob, period) > ob.end_date) return false // tenant moved out
   if (ob.frequency === 'monthly') return true
   const base = start || period
   if (ob.frequency === 'quarterly') return (mm(period) - mm(base)) % 3 === 0
@@ -69,7 +70,9 @@ function applies(ob, period) {
 function dueOn(ob, period) {
   const y = +period.slice(0, 4), m = +period.slice(5, 7), last = new Date(y, m, 0).getDate()
   const day = Math.min(ob.frequency === 'monthly' && ob.due_day ? ob.due_day : ob.due_date ? +ob.due_date.slice(8, 10) : (ob.due_day || 1), last)
-  return `${period.slice(0, 8)}${pad(day)}`
+  const d = `${period.slice(0, 8)}${pad(day)}`
+  // First month of a tenant who starts after the due day: due the day they start.
+  return ob.frequency === 'monthly' && ob.due_date && ob.due_date.slice(0, 7) === period.slice(0, 7) && d < ob.due_date ? ob.due_date : d
 }
 
 export { applies, dueOn, addMonths, monthOf }

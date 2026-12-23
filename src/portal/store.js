@@ -343,7 +343,7 @@ export async function saveInventory(item) {
   persist(); emit()
   // The other way: rent or tenant changed on the home card updates its rent in Cartera (same numbers everywhere).
   if (!fromOb && before && (+before.rent !== +item.rent || before.tenant !== item.tenant)) {
-    const ob = obligations().find(o => o.invId === item.id && o.kind === 'rent' && o.active !== false)
+    const ob = soleRent(item.id)
     if (ob && (+ob.amount !== +item.rent || (item.tenant && ob.party !== item.tenant))) await saveObligation({ ...ob, amount: +item.rent || ob.amount, party: item.tenant || ob.party }).catch(() => {})
   }
   return item
@@ -990,7 +990,7 @@ export async function reverseGeocode(lat, lng) {
 
 // ---------- portfolio & finance: recurring payments and what was paid ----------
 let obls = [], pays = [], adjs = []
-const oblRow = r => ({ id: r.id, invId: r.inventory_id, kind: r.kind, dir: r.direction, party: r.party || '', amount: +r.amount || 0, freq: r.frequency, dueDay: r.due_day, dueDate: r.due_date, grace: r.grace_days ?? 5, autopay: !!r.autopay, account: r.account || '', payUrl: r.pay_url || '', active: r.active !== false, notes: r.notes || '', lien: r.lien || 1, unit: r.unit || '', situation: r.situation || 'normal', extRef: r.ext_ref || '', label: r.label || '', payToken: r.pay_token || '', stripeAutopay: !!r.stripe_autopay, stripePmLabel: r.stripe_pm_label || '', stripeLastError: r.stripe_last_error || '', partyPhone: r.party_phone || '', partyEmail: r.party_email || '', remind: r.remind !== false })
+const oblRow = r => ({ id: r.id, invId: r.inventory_id, kind: r.kind, dir: r.direction, party: r.party || '', amount: +r.amount || 0, freq: r.frequency, dueDay: r.due_day, dueDate: r.due_date, endDate: r.end_date || '', grace: r.grace_days ?? 5, autopay: !!r.autopay, account: r.account || '', payUrl: r.pay_url || '', active: r.active !== false, notes: r.notes || '', lien: r.lien || 1, unit: r.unit || '', situation: r.situation || 'normal', extRef: r.ext_ref || '', label: r.label || '', payToken: r.pay_token || '', stripeAutopay: !!r.stripe_autopay, stripePmLabel: r.stripe_pm_label || '', stripeLastError: r.stripe_last_error || '', partyPhone: r.party_phone || '', partyEmail: r.party_email || '', remind: r.remind !== false })
 export const IN_KINDS = ['rent', 'wrap', 'loan']
 export const dirOf = kind => (IN_KINDS.includes(kind) ? 'in' : 'out')
 const FOUND = pv => (/^(tracerfy|property-db|batch|skip|reiskip|datazapp|propstream|batchleads)/i.test(pv || '') ? 1 : 0)
@@ -1009,10 +1009,11 @@ function demoFin() {
     })
     o.push({ id: 'ob-u1', invId: db.inventory[0]?.id || null, kind: 'utility', dir: 'out', party: 'El Paso Water', amount: 86, freq: 'monthly', dueDay: 18, dueDate: shift(-3), grace: 3, autopay: false, active: true, account: '', payUrl: 'https://www.epwater.org', notes: '' })
     o.push({ id: 'ob-b1', invId: null, kind: 'repair', dir: 'out', party: 'Sun City Roofing', amount: 2400, freq: 'once', dueDate: `${m0.slice(0, 8)}25`, grace: 0, autopay: false, active: true, account: '', payUrl: '', notes: 'Invoice #1182 roof repair' })
+    if (db.inventory[0]) for (const [k, n, a] of [['1', 'Ana Torres', 700], ['2', 'Luis Prado', 725], ['3', '', 700]]) o.push({ id: 'ob-x' + k, invId: db.inventory[0].id, kind: 'rent', dir: 'in', party: n, unit: '#' + k, amount: a, freq: 'monthly', dueDay: 1, dueDate: shift(-3), grace: 5, autopay: false, active: true, account: '', payUrl: '', notes: '', situation: n ? 'normal' : 'vacant' })
     // Paid history: last 3 months mostly paid; this month a mix.
     for (const ob of o) for (const k of [-3, -2, -1, 0]) {
       const per = shift(k); if (!applies(ob, per)) continue
-      const skip = k === 0 ? ob.id.endsWith('2') || ob.id.endsWith('5') || ob.kind === 'utility' || ob.kind === 'repair' || ob.kind === 'insurance' : k === -1 && ob.id === 'ob-r4'
+      const skip = ob.situation === 'vacant' ? true : k === 0 ? ob.id.endsWith('2') || ob.id.endsWith('5') || ob.kind === 'utility' || ob.kind === 'repair' || ob.kind === 'insurance' : k === -1 && ob.id === 'ob-r4'
       if (skip) continue
       const due = dueOn(ob, per)
       p.push({ id: uid('pay'), oblId: ob.id, period: per, dueDate: due, amountDue: ob.amount, paid: ob.amount, lateFee: 0, paidOn: due, method: ob.dir === 'in' ? 'RentRedi' : ob.autopay ? 'Autopay' : 'ACH', reference: '', status: 'paid', notes: '' })
@@ -1022,19 +1023,56 @@ function demoFin() {
   return db
 }
 export const obligations = () => (MODE === 'demo' ? demoFin().obligations : obls)
+// Is this tenant (or rent) past, current or still to come?
+export function tenancy(o) {
+  const td = new Date().toISOString().slice(0, 10)
+  if (o.active === false || (o.endDate && o.endDate < td)) return 'past'
+  return o.dueDate && o.dueDate.slice(0, 7) > td.slice(0, 7) ? 'next' : 'current'
+}
+// The home's only current rent; null when it has several units or none.
+const soleRent = invId => { const l = obligations().filter(o => o.invId === invId && o.kind === 'rent' && o.freq !== 'once' && tenancy(o) === 'current'); return l.length === 1 ? l[0] : null }
+// "#3", "3", "Unit 3" and "apt 3" are the same unit.
+export const unitKey = u => String(u || '').trim().replace(/^(unit|unidad|apt\.?|apto\.?|#)\s*/i, '').replace(/^#\s*/, '').toUpperCase()
+const natural = (a, b) => a.localeCompare(b, 'en', { numeric: true })
+// Units of a home with who lives there now, who comes next, and who was there before. '' = the main house.
+export function homeUnits(invId) {
+  const m = new Map()
+  for (const o of obligations()) {
+    if (o.invId !== invId || (o.dir || dirOf(o.kind)) !== 'in' || o.freq === 'once') continue
+    const k = unitKey(o.unit), u = m.get(k) || { key: k, current: [], next: [], past: [] }
+    u[tenancy(o)].push(o); m.set(k, u)
+  }
+  for (const u of m.values()) { u.next.sort((a, b) => a.dueDate.localeCompare(b.dueDate)); u.past.sort((a, b) => (b.endDate || '').localeCompare(a.endDate || '')) }
+  return [...m.values()].sort((a, b) => natural(a.key, b.key))
+}
+// New tenant in a unit. The one before keeps their history and stops on their last day; the new one starts on "start".
+// An empty unit with no history is filled in place.
+export async function changeTenant({ invId, unit, from, lastDay, start, party, phone, email, amount, dueDay, remind, firstMonth, deposit }) {
+  const n = { invId, unit, kind: from?.kind || 'rent', dir: 'in', freq: 'monthly', party, partyPhone: phone, partyEmail: email, amount: +amount || 0, dueDay: +dueDay || 1, dueDate: start, grace: from?.grace ?? 5, active: true, remind, situation: party ? 'normal' : 'vacant' }
+  const blank = from && !from.party && !payments().some(x => x.oblId === from.id)
+  const prev = new Date(start + 'T12:00:00'); prev.setDate(prev.getDate() - 1)
+  const last = lastDay || prev.toISOString().slice(0, 10)
+  if (from && !blank) await saveObligation({ ...from, labelWas: from.label, endDate: last, endDateWas: last })
+  const id = await saveObligation(blank ? { ...from, ...n } : n)
+  const period = start.slice(0, 7) + '-01'
+  if (id && firstMonth !== '' && firstMonth != null && +firstMonth !== +amount) await addAdjustment({ obId: id, period, kind: 'set', amount: firstMonth, reason: t('un.prorated') })
+  if (+deposit > 0) await saveCharge({ invId, party, unit, label: t('un.deposit'), amount: deposit, dueDate: start })
+  return id
+}
 // One source of truth for a home, used by Home, Portfolio and Finance alike: Cartera (the active rent and mortgage)
 // wins, then the latest mortgage statement, then what was typed on the home.
 export function homeFacts(v) {
   const obs = obligations().filter(o => o.invId === v.id && o.active !== false)
-  const rentOb = obs.find(o => o.kind === 'rent') || obs.find(o => (o.dir || dirOf(o.kind)) === 'in' && o.freq !== 'once')
+const cur = obs.filter(o => (o.dir || dirOf(o.kind)) === 'in' && tenancy(o) === 'current')
+  const rents = cur.some(o => o.kind === 'rent') ? cur.filter(o => o.kind === 'rent') : cur.slice(0, 1), rentOb = rents[0]
   const mortOb = obs.find(o => o.kind === 'mortgage')
   const st = (v.statements || []).at(-1) || null
   const perMonth = o => o.freq === 'quarterly' ? o.amount / 3 : o.freq === 'yearly' ? o.amount / 12 : o.freq === 'once' ? 0 : +o.amount || 0
-  const rent = rentOb ? +rentOb.amount || 0 : +v.rent || 0
+  const rent = rentOb ? rents.reduce((a, o) => a + (+o.amount || 0), 0) : +v.rent || 0
   const mortgagePay = mortOb ? +mortOb.amount || 0 : v.mortgage?.payment ? (+v.mortgage.payment || 0) + (+v.mortgage.escrow || 0) : st?.amountDue || 0
   const bills = obs.filter(o => (o.dir || dirOf(o.kind)) === 'out').reduce((a, o) => a + perMonth(o), 0)
   return {
-    rent, tenant: rentOb?.party || v.tenant || '',
+    rent, tenant: rentOb ? (rentOb.party || '') + (rents.length > 1 ? ` +${rents.length - 1}` : '') : v.tenant || '',
     mortgagePay, balance: st?.balance ?? v.mortgage?.balance ?? null, lender: v.mortgage?.lender || mortOb?.party || st?.lender || '',
     costs: bills || +v.holdingMonth || 0, cashflow: rent - (bills || +v.holdingMonth || 0), status: v.status,
   }
@@ -1103,7 +1141,8 @@ export function applies(ob, period) {
   if (!ob.active && !payments().some(x => x.oblId === ob.id && x.period === period)) return false
   const start = ob.dueDate ? ob.dueDate.slice(0, 7) + '-01' : null
   if (ob.freq === 'once') return !!start && ym(start) === ym(period)
-  if (start && period < start) return false
+  // A month with a payment always shows, even if the start or move out date was changed later.
+  if ((start && period < start) || (ob.endDate && dueOn(ob, period) > ob.endDate)) return (MODE === 'demo' ? db.payments || [] : pays).some(x => x.oblId === ob.id && x.period === period)
   if (ob.freq === 'monthly') return true
   const mm = s => +s.slice(0, 4) * 12 + +s.slice(5, 7)
   const base = start || period
@@ -1114,7 +1153,9 @@ export function applies(ob, period) {
 export function dueOn(ob, period) {
   const y = +period.slice(0, 4), m = +period.slice(5, 7), last = new Date(y, m, 0).getDate()
   const day = Math.min(ob.freq === 'monthly' && ob.dueDay ? ob.dueDay : ob.dueDate ? +ob.dueDate.slice(8, 10) : (ob.dueDay || 1), last)
-  return `${period.slice(0, 8)}${String(day).padStart(2, '0')}`
+  const d = `${period.slice(0, 8)}${String(day).padStart(2, '0')}`
+  // First month of a tenant who starts after the due day: due the day they start.
+  return ob.freq === 'monthly' && ob.dueDate && ym(ob.dueDate) === ym(period) && d < ob.dueDate ? ob.dueDate : d
 }
 const today = () => new Date().toISOString().slice(0, 10)
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10) }
@@ -1143,19 +1184,21 @@ export async function saveObligation(ob) {
   if (ob.partyPhone || ob.partyPhoneWas) row.party_phone = (ob.partyPhone || '').trim() || null
   if (ob.partyEmail || ob.partyEmailWas) row.party_email = (ob.partyEmail || '').trim() || null
   if (ob.remind === false || ob.remindWas === false) row.remind = ob.remind !== false
+  if (ob.endDate || ob.endDateWas) row.end_date = ob.endDate || null
   // Custom title ("Rent #14"). Only sent when used, so saves keep working before obligation_labels.sql is run.
   if (ob.label || ob.labelWas) row.label = (ob.label || '').trim() || null
   const clean = { ...ob, label: (ob.label || '').trim(), dir: row.direction, amount: row.amount, dueDay: row.due_day, grace: row.grace_days }
-  if (MODE === 'demo' || !sb) { const l = demoFin().obligations; const ex = l.find(x => x.id === ob.id); if (ex) Object.assign(ex, clean); else l.push({ ...clean, id: uid('ob') }); persist(); emit(); return }
-  const q = ob.id && isUuid(ob.id) ? sb.from('obligations').update(row).eq('id', ob.id) : sb.from('obligations').insert(row)
-  const { error } = await q
+  if (MODE === 'demo' || !sb) { const l = demoFin().obligations; const ex = l.find(x => x.id === ob.id); if (ex) Object.assign(ex, clean); else l.push({ ...clean, id: uid('ob') }); persist(); emit(); return ex ? ex.id : l.at(-1).id }
+  const q = ob.id && isUuid(ob.id) ? sb.from('obligations').update(row).eq('id', ob.id).select('id') : sb.from('obligations').insert(row).select('id')
+  const { data: saved, error } = await q
   if (error) throw new Error((/relation|schema cache|column/i.test(error.message) ? t('pf.e_sql') : t('team.e_error')) + ' (' + error.message + ')')
   await loadFinance()
   // Keep the home card in step with Cartera (rent and tenant).
-  if (ob.kind === 'rent' && ob.active !== false && isUuid(ob.invId)) {
+  if (ob.kind === 'rent' && ob.active !== false && isUuid(ob.invId) && soleRent(ob.invId) && tenancy(ob) === 'current') {
     const v = db.inventory.find(x => x.id === ob.invId)
     if (v && (+v.rent !== +row.amount || (row.party && v.tenant !== row.party))) await saveInventory({ ...v, rent: row.amount, tenant: row.party || v.tenant, _fromOb: true }).catch(() => {})
   }
+  return saved?.[0]?.id || ob.id
 }
 // Bulk import (HighLevel): creates missing homes, then upserts obligations by their HighLevel reference
 // and records this month's payment for the ones HighLevel shows as Paid.
@@ -1276,8 +1319,8 @@ export async function saveCharge({ id, invId, party, unit, label, amount, dueDat
 }
 // Every charge of a home: the last 2 years (older months only when something was recorded), this month, the next
 // `ahead` months, later months that already have a charge or payment, and one time charges on any date.
-export function homeCharges(invId, ahead = 1) {
-  const obs = obligations().filter(o => o.invId === invId && (o.dir || dirOf(o.kind)) === 'in'), ids = new Set(obs.map(o => o.id))
+export function homeCharges(invId, ahead = 1, unit = null) {
+  const obs = obligations().filter(o => o.invId === invId && (unit == null || unitKey(o.unit) === unit) && (o.dir || dirOf(o.kind)) === 'in'), ids = new Set(obs.map(o => o.id))
   const now = new Date(), shift = k => monthStart(new Date(now.getFullYear(), now.getMonth() + k, 1))
   const months = new Set(Array.from({ length: 24 + ahead + 1 }, (_, i) => shift(i - 24)))
   for (const x of [...payments(), ...adjustments()]) if (ids.has(x.oblId)) months.add(x.period)
@@ -1314,14 +1357,14 @@ export function payEntries(pay) {
   return out
 }
 let homeDocs = [], docsReady = false
-const docRow = r => ({ id: r.id, invId: r.inventory_id, name: r.name, folder: r.folder || '', path: r.path, mime: r.mime || '', size: +r.size || 0, at: r.created_at })
+const docRow = r => ({ id: r.id, invId: r.inventory_id, name: r.name, folder: r.folder || '', unit: r.unit || '', path: r.path, mime: r.mime || '', size: +r.size || 0, at: r.created_at })
 export const DOC_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
 export const docs = invId => { const l = MODE === 'demo' ? (db.homeDocs ||= []) : homeDocs; return invId ? l.filter(d => d.invId === invId) : l }
-export async function addDoc(invId, file, folder = '') {
+export async function addDoc(invId, file, folder = '', unit = '') {
   const ext = (file.name.split('.').pop() || '').toLowerCase(), mime = DOC_TYPES[ext]
   if (!mime) throw new Error(t('hm.e_type'))
   if (file.size > 25 * 1024 * 1024) throw new Error(t('hm.e_size'))
-  const meta = { name: file.name.slice(0, 200), folder: folder.trim().slice(0, 80) }
+  const meta = { name: file.name.slice(0, 200), folder: folder.trim().slice(0, 80), ...(unit ? { unit } : {}) }
   if (MODE === 'demo' || !sb) { docs().unshift({ id: uid('doc'), invId, ...meta, path: '', mime, size: file.size, at: new Date().toISOString(), url: URL.createObjectURL(file) }); emit(); return }
   if (!docsReady) throw new Error(t('hm.e_sql'))
   const path = `${myOrgId || 'org'}/${invId}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`

@@ -198,7 +198,7 @@ export function tenantModal(ob, done) {
       ${acc.hist.map(i => row(i)).join('') || `<tr><td colspan="7" class="muted">${esc(t('cart.no_hist'))}</td></tr>`}
     </tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-      ${inv ? `<a class="btn ghost" href="#/home?id=${esc(inv.id)}" data-close>${esc(t('hm.open'))}</a>` : ''}
+      ${inv ? `<a class="btn ghost" href="#/home?id=${esc(inv.id)}${ob.unit ? '&u=' + encodeURIComponent(S.unitKey(ob.unit)) : ''}" data-close>${esc(t('hm.open'))}</a>` : ''}
       <button class="btn ghost" data-edit>${esc(t('seq.edit'))}</button>
       ${ob.partyPhone ? `<button class="btn ghost" data-rem>📱 ${esc(t('cart.send_rem'))}</button>` : ''}
       ${payIt ? `<button class="btn gold" data-pay>${esc(payIt.pay && payIt.pay.status !== 'partial' ? t('seq.edit') + ' · ' + t('pf.mark_received') : t('pf.mark_received'))}</button>` : ''}
