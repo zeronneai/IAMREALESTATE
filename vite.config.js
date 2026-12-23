@@ -8,6 +8,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         portal: resolve(__dirname, 'portal/index.html'),
+        portal2: resolve(__dirname, 'portal2/index.html'),
+        portal3: resolve(__dirname, 'portal3/index.html'),
       },
     },
   },

@@ -130,7 +130,12 @@ const SUGGEST = {
 let pending = null
 export function analyzeDeal(brief) { pending = brief; st.cur = null; save(st); location.hash = '#jarvis' }
 
+// Ask something from another screen: opens Jarvis in a new chat with the question.
+let queued = null
+export function askJarvis(q) { queued = q; st.cur = null; save(st); location.hash = '#/jarvis' }
+
 export function jarvisView(el) {
+  if (queued) { const q = queued; queued = null; st.cur = null; setTimeout(() => ask(el, q), 0) }
   if (pending) { const b = pending; pending = null; st.cur = null; setTimeout(() => ask(el, t('jv.deal_q') + '\n\n' + b), 0) }
   const chat = st.chats.find(c => c.id === st.cur) || null
   const lang = getLang()
