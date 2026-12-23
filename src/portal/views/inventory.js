@@ -36,7 +36,7 @@ export function inventoryView(el) {
     <div class="chips"><button class="chip ${!filter ? 'on' : ''}" data-s="">${esc(t('f.all'))} · ${all.filter(v => v.status !== 'sold').length}</button>${STAT.map(s => `<button class="chip ${filter === s ? 'on' : ''}" data-s="${s}">${esc(t('is.' + s))} · ${all.filter(v => v.status === s).length}</button>`).join('')}</div>
     <span class="sp"></span><button class="btn ghost" data-jfillall title="${esc(t('jf.tip'))}">✨ ${esc(t('jf.all'))}</button><button class="btn gold" data-add>${icon('plus')}${esc(t('inv.add'))}</button>
   </div>
-  <label class="hm-search" style="margin-bottom:14px">${icon('search')}<input type="search" data-invq placeholder="${esc(t('hm.search_homes'))}" aria-label="${esc(t('hm.search_homes'))}"></label>
+  <label class="hm-search" style="margin:12px 0 14px">${icon('search')}<input type="search" data-invq placeholder="${esc(t('hm.search_homes'))}" aria-label="${esc(t('hm.search_homes'))}"></label>
   <div class="inv-grid">${items.map(v => {
     const m = invMath(v); const over = (v.rehabActual || 0) > (v.rehabBudget || 0)
     const lp = v.parcelId && S.parcel(v.parcelId)
@@ -56,7 +56,7 @@ export function inventoryView(el) {
       ${f.mortgagePay || f.balance ? `<div class="row"><span>${esc(t('hf.mortgage'))}${f.lender ? ' · ' + esc(f.lender) : ''}</span><b>${f.mortgagePay ? money(f.mortgagePay) + '/mo' : ''}${f.balance ? ' · ' + esc(t('hf.bal')) + ' ' + money(f.balance) : ''}</b></div>` : ''}
       ${f.rent || f.costs ? `<div class="row"><span>${esc(t('hf.cashflow'))}</span><b style="color:${f.cashflow >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(f.cashflow)}/mo</b></div>` : ''}` })()}
       <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span><b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b></div>
-      <a class="btn sm" href="#/home?id=${esc(v.id)}" data-hm>${esc(t('hm.open'))}</a>
+      <a class="btn sm gold" href="#/home?id=${esc(v.id)}" data-hm>${esc(t('hm.open'))}</a>
     </article>`
   }).join('')}</div>`
 
@@ -79,7 +79,7 @@ export function inventoryView(el) {
   el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] }, () => inventoryView(el))
   el.querySelectorAll('[data-move]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = async () => { const v = S.inventory().find(x => x.id === sel.dataset.move); try { await S.saveInventory({ ...v, status: sel.value }); toast(t('toast.saved')) } catch (err) { toast(err.message) } inventoryView(el) } })
   el.querySelectorAll('[data-rehab]').forEach(b => b.onclick = e => { e.stopPropagation(); rehabModal(S.inventory().find(x => x.id === b.dataset.rehab), () => inventoryView(el)) })
-  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab],[data-hm]')) editInventory(S.inventory().find(v => v.id === c.dataset.id), () => inventoryView(el)) })
+  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab],[data-hm]')) location.hash = '#/home?id=' + c.dataset.id })
   el.querySelectorAll('[data-pub]').forEach(b => b.onclick = async e => {
     e.stopPropagation()
     const v = S.inventory().find(x => x.id === b.dataset.pub)
