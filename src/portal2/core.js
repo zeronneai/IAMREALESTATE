@@ -191,4 +191,21 @@ export function paintTodo(el, redo, n = 3) {
 export const missed = () => S.voiceCalls().filter(c => !c.reviewed && ['phone', 'web'].includes(c.source)).length
 export const upcoming = n => S.appointments().filter(a => a.status !== 'cancelled' && new Date(a.start) > Date.now() - 36e5).sort((a, b) => a.start.localeCompare(b.start)).slice(0, n)
 export const whenOf = a => { const d = new Date(a.start); return (d.toDateString() === new Date().toDateString() ? tr('Today', 'Hoy') : d.toLocaleDateString(loc(), { weekday: 'short', month: 'short', day: 'numeric' })) + ' ' + hm(a.start) }
+// Messages and calls as simple rows (newest first, what needs an answer on top).
+const ago = iso => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? hm(iso) : d.toLocaleDateString(loc(), { month: 'short', day: 'numeric' }) }
+export const msgRows = () => S.threads().filter(x => x.last.kind !== 'call').sort((a, b) => (b.unread > 0) - (a.unread > 0)).map(th => {
+  const p = th.parcelId && S.parcel(th.parcelId), who = p ? p.owners?.[0]?.name || p.address : S.personByPeer(th.last.peer)?.name || fmt(th.last.peer), ch = th.last.channel === 'email' ? 'email' : 'sms'
+  return { title: who, sub: String(th.last.body || '').slice(0, 80), right: th.unread ? tr('New', 'Nuevo') : ago(th.last.at), tone: th.unread ? 'bad' : '', find: find(who, p?.address, th.last.body, digits(th.last.peer)), phone: '', open: () => (p ? startConversation(p.id, th.last.peer, ch) : startPeerConversation(th.last.peer, ch)) }
+})
+export const callRows = () => S.voiceCalls().filter(c => ['phone', 'web', 'outbound'].includes(c.source) && c.at).sort((a, b) => (!b.reviewed && b.source !== 'outbound') - (!a.reviewed && a.source !== 'outbound') || b.at.localeCompare(a.at)).map(c => {
+  const who = S.personByPeer(c.phone)?.name || c.data?.name || fmt(c.phone) || tr('Unknown', 'Desconocido'), open = !c.reviewed && c.source !== 'outbound'
+  return { title: who, sub: String(c.summary || (c.data?.answered ? tr('Answered', 'Contestada') : c.source === 'outbound' ? tr('We called', 'Llamamos') : tr('Missed call', 'Llamada perdida'))).slice(0, 80), right: open ? tr('To review', 'Por revisar') : ago(c.at), tone: open ? 'bad' : '', find: find(who, c.summary, digits(c.phone)), phone: c.phone || '', call: () => bridgeCall({ to: c.phone, name: who }), text: () => startPeerConversation(c.phone), open: () => showCall(c.id) }
+})
+// This month in six numbers.
+export function numbers() {
+  const it = S.periodItems(S.monthStart()).filter(i => i.ob.dir === 'in' && i.ob.situation !== 'vacant'), sum = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0)
+  const ten = tenants(), homes = S.inventory().filter(v => v.status !== 'sold')
+  return [[tr('Collected this month', 'Cobrado este mes'), usd(sum(it, i => i.pay?.paid)), '#/pay'], [tr('Owed to us', 'Nos deben'), usd(sum(ten, r => r.owe)), '#/pay', sum(ten, r => r.owe) > 0], [tr('Our homes', 'Nuestras casas'), homes.length, '#/inventory'],
+    ...(isFinance() ? [] : [[tr('Going to auction', 'Van a subasta'), LISTS.fc.rows().length, '#/fclist'], [tr('Deals in progress', 'Negocios en proceso'), sum(DEALS, k => (k === 'renter' ? kind('renter') : LISTS[k].rows()).length), '#/deals'], [tr('Appointments today', 'Citas de hoy'), S.appointments().filter(a => a.status !== 'cancelled' && new Date(a.start).toDateString() === new Date().toDateString()).length, '#/agenda']])]
+}
 export { S, t, getLang, esc, icon, modal, toast, apptModal, personModal, bridgeCall }

@@ -10,6 +10,8 @@ export default defineConfig({
         portal: resolve(__dirname, 'portal/index.html'),
         portal2: resolve(__dirname, 'portal2/index.html'),
         portal3: resolve(__dirname, 'portal3/index.html'),
+        portal4: resolve(__dirname, 'portal4/index.html'),
+        portal5: resolve(__dirname, 'portal5/index.html'),
       },
     },
   },

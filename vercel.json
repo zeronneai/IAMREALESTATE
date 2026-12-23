@@ -11,6 +11,14 @@
     {
       "source": "/portal3",
       "destination": "/portal3/index.html"
+    },
+    {
+      "source": "/portal4",
+      "destination": "/portal4/index.html"
+    },
+    {
+      "source": "/portal5",
+      "destination": "/portal5/index.html"
     }
   ],
   "functions": {
