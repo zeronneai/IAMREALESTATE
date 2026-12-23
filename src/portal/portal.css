@@ -1391,3 +1391,9 @@ html.dark .cb-card { background: var(--card, #1c1b19); }
 .modal .box > * { min-width: 0; max-width: 100%; }
 .modal .paylink .ib-row { flex-wrap: wrap; }
 .modal .paylink .ib-row input { min-width: 0 !important; flex: 1 1 160px; }
+
+/* Quick "send to Inventory" button next to the status in the properties table. */
+.st-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toinv { border: 1px solid var(--line-2); background: transparent; color: var(--muted); font: 650 11.5px/1 var(--ui); padding: 6px 9px; border-radius: 999px; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.toinv:hover { border-color: var(--gold); color: var(--gold-2); }
+.toinv.on { border-color: rgba(76,175,80,.45); color: #5cc46a; }

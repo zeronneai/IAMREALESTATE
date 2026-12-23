@@ -229,6 +229,7 @@ export function table({ rows, cols, sort, onSort, onRow, selectable = true, acce
       const th = e.target.closest('th[data-sort]'); if (th) return onSort?.(th.dataset.sort)
       if (e.target.matches('[data-all]')) { rows.forEach(r => e.target.checked ? selection.add(r.id) : selection.delete(r.id)); $$('tbody tr', tb).forEach(tr => { tr.classList.toggle('sel', e.target.checked); const c = $('[data-cb]', tr); if (c) c.checked = e.target.checked }); return selChanged() }
       const tr = e.target.closest('tr[data-id]'); if (!tr) return
+      if (e.target.closest('[data-rowact]')) return
       if (e.target.matches('[data-cb]') || e.target.closest('.cb')) {
         const cb = $('[data-cb]', tr); if (!e.target.matches('[data-cb]')) cb.checked = !cb.checked
         cb.checked ? selection.add(tr.dataset.id) : selection.delete(tr.dataset.id); tr.classList.toggle('sel', cb.checked); return selChanged()

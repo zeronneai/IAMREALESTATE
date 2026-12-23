@@ -812,6 +812,7 @@ const D = {
   'pub.e_sql': ['Run listings.sql in Supabase first.', 'Primero corre listings.sql en Supabase.'],
   'pub.e_upload': ['Could not upload the photo. Run listings.sql in Supabase.', 'No se pudo subir la foto. Corre listings.sql en Supabase.'],
   'own.btn': ['We bought it', 'Ya la compramos'],
+  'own.inv_short': ['Inventory', 'Inventario'],
   'own.view': ['In inventory ✓', 'En inventario ✓'],
   'own.title': ['Move to Inventory', 'Pasar a Inventario'],
   'own.lead': ['It becomes one of your homes, with its photos and history.', 'Pasa a ser una de sus casas, con sus fotos e historial.'],

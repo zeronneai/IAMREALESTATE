@@ -272,7 +272,7 @@ function fcEdit(p) {
   })
 }
 
-function boughtModal(p) {
+export function boughtModal(p, done) {
   modal(`<h3>${esc(t('own.title'))}</h3><p class="muted" style="margin:0">${esc(p.address)} · ${esc(t('own.lead'))}</p>
     <form class="form-grid" data-own>
       <div class="f"><label>${esc(t('own.date'))}</label><input name="acquiredOn" type="date" value="${new Date().toISOString().slice(0, 10)}"></div>
@@ -286,7 +286,7 @@ function boughtModal(p) {
       e.preventDefault()
       const fd = Object.fromEntries(new FormData(e.target))
       const num = v => (v === '' ? null : +v)
-      try { await S.moveToInventory(p.id, { acquiredOn: fd.acquiredOn, status: fd.status, purchasePrice: num(fd.purchasePrice), rehabBudget: num(fd.rehabBudget) }); close(); toast(t('own.done')) } catch { toast(t('team.e_error')) }
+      try { await S.moveToInventory(p.id, { acquiredOn: fd.acquiredOn, status: fd.status, purchasePrice: num(fd.purchasePrice), rehabBudget: num(fd.rehabBudget) }); close(); toast(t('own.done')); done?.() } catch { toast(t('team.e_error')) }
     }
   })
 }

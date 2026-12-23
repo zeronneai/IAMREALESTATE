@@ -4,7 +4,7 @@
 import { t } from '../i18n.js'
 import * as S from '../store.js'
 import { esc, money, date, table, sortRows, scorePill, statusPill, tagPill, selection, selChanged, thumb, modal, toast, icon } from '../ui.js'
-import { openDrawer } from '../drawer.js'
+import { openDrawer, boughtModal } from '../drawer.js'
 import { CAT, catOf, catDot, daysPill } from '../cats.js'
 import { mountMap } from '../map.js'
 import { jitter } from './importer.js'
@@ -66,7 +66,7 @@ export function leads(el, mode0, params = {}) {
     { key: 'years', label: t('c.years'), num: true, render: p => p._d.yearsOwned ?? 'n/a' },
     { key: 'built', label: t('c.built'), num: true, render: p => p.yearBuilt || 'n/a' },
     { key: 'score', label: t('c.score'), num: true, render: p => scorePill(p._score) },
-    { key: 'status', label: t('c.status'), render: p => statusPill(p.status) },
+    { key: 'status', label: t('c.status'), render: p => `<div class="st-cell">${statusPill(p.status)}${S.inventoryFor(p.id) ? `<a class="toinv on" data-rowact href="#/inventory" title="${esc(t('own.view'))}">✓ ${esc(t('own.inv_short'))}</a>` : `<button type="button" class="toinv" data-rowact data-toinv="${esc(p.id)}" title="${esc(t('own.title'))}">→ ${esc(t('own.inv_short'))}</button>`}</div>` },
   ]
   const tb = table({ rows: sorted, cols, sort: st.sort, onSort: k => { st.sort = st.sort.key === k ? { key: k, dir: -st.sort.dir } : { key: k, dir: ['score', 'equity', 'value', 'taxes', 'years'].includes(k) ? -1 : 1 }; leads(el, 'properties') }, onRow: openDrawer, accent: p => CAT[catOf(p)] })
 
@@ -122,6 +122,7 @@ export function leads(el, mode0, params = {}) {
   })
   el.querySelectorAll('[data-tagc]').forEach(b => b.onclick = () => { f.tag = b.dataset.tagc; leads(el, 'properties') })
   el.querySelector('[data-newp]').onclick = () => newProperty(mode)
+  el.querySelectorAll('[data-toinv]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = S.parcels().find(x => x.id === b.dataset.toinv); if (p) boughtModal(p, () => leads(el, 'properties')) })
   el.querySelector('[data-reset]').onclick = () => { for (const k in f) f[k] = typeof f[k] === 'boolean' ? false : ''; leads(el, 'properties') }
   el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.view = b.dataset.v; leads(el, 'properties') })
   el.querySelector('[data-selall]').onclick = () => { sorted.forEach(p => selection.add(p.id)); selChanged(); leads(el, 'properties') }
