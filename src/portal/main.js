@@ -21,6 +21,7 @@ import { sequencesView } from './views/sequences.js'
 import { voiceView } from './views/voice.js'
 import { portfolioView, financeView } from './views/portfolio.js'
 import { inventoryView } from './views/inventory.js'
+import { homeView } from './views/home.js'
 import { mortgages } from './views/mortgages.js'
 import { carteraView } from './views/cartera.js'
 import { importer } from './views/importer.js'
@@ -45,8 +46,9 @@ const ROUTES = {
   calls: { icon: 'phone', render: el => callsView(el), still: true, count: () => S.voiceCalls().filter(c => !c.reviewed && ['phone', 'web'].includes(c.source)).length || '' },
   voice: { icon: 'spark', render: el => voiceView(el), still: true },
   lists: { icon: 'lists', render: el => lists(el), count: () => S.lists().length },
-  cartera: { icon: 'inventory', render: el => carteraView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
+  cartera: { icon: 'inventory', render: (el, q) => carteraView(el, q), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
   inventory: { icon: 'inventory', hide: true, render: el => inventoryView(el), count: () => S.inventory().filter(v => v.status !== 'sold').length },
+  home: { icon: 'inventory', hide: true, render: (el, q) => homeView(el, q), still: true },
   portfolio: { icon: 'inventory', hide: true, render: el => portfolioView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.status === 'late').length || '' },
   finance: { icon: 'mortgages', hide: true, render: el => financeView(el), still: true, count: () => S.periodItems(S.monthStart()).filter(i => i.ob.dir === 'out' && (i.status === 'late' || i.status === 'due')).length || '' },
   mortgages: { icon: 'mortgages', hide: true, render: el => mortgages(el) },
@@ -57,7 +59,7 @@ const ROUTES = {
 const app = document.getElementById('app')
 
 // The finance role (pays bills, records rent) only sees money screens.
-const FINANCE_ONLY = ['cartera', 'portfolio', 'finance', 'inventory', 'mortgages', 'settings']
+const FINANCE_ONLY = ['cartera', 'home', 'portfolio', 'finance', 'inventory', 'mortgages', 'settings']
 const allowed = k => S.role() !== 'finance' || FINANCE_ONLY.includes(k)
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '')
@@ -141,11 +143,19 @@ function shell() {
   q.addEventListener('input', () => {
     const s = q.value.trim().toLowerCase()
     if (s.length < 2) { res.hidden = true; return }
-    const hits = S.parcels().filter(p => [p.address, p.zip, p.owners?.map(o => o.name).join(' '), p.foreclosure?.mortgagee, p.epcadId].join(' ').toLowerCase().includes(s)).slice(0, 8)
-    res.innerHTML = hits.map(p => `<button data-id="${esc(p.id)}"><b>${esc(p.address)}</b> <span class="muted">${esc(p.zip)} · ${esc(p.owners?.[0]?.name || '')}</span></button>`).join('') || `<button disabled class="muted">0 ${esc(t('rows'))}</button>`
+    const words = s.split(/\s+/), hit = x => { const h = x.toLowerCase(); return words.every(w => h.includes(w)) }
+    // Their homes first (address, tenant, unit), then documents, then leads.
+    const obs = S.obligations(), homes = S.inventory().map(v => [v, obs.filter(o => o.invId === v.id && o.dir === 'in' && o.active !== false)]).filter(([v, o]) => hit([v.address, v.zip, v.tenant, ...o.map(x => `${x.party} ${x.unit}`)].join(' '))).slice(0, 6)
+    const docs = S.docs().filter(d => hit(`${d.name} ${d.folder}`)).slice(0, 5)
+    const leads = S.role() === 'finance' ? [] : S.parcels().filter(p => hit([p.address, p.zip, p.owners?.map(o => o.name).join(' '), p.foreclosure?.mortgagee, p.epcadId].join(' '))).slice(0, 8)
+    const sec = (k, l) => l.length ? `<div class="qh">${esc(t(k))}</div>${l.join('')}` : ''
+    res.innerHTML = sec('q.homes', homes.map(([v, o]) => `<button data-go="#/home?id=${esc(v.id)}"><b>${esc(v.address)}</b> <span class="muted">${esc(o.map(x => x.party).filter(Boolean).slice(0, 2).join(', ') || v.tenant || '')}</span></button>`))
+      + sec('q.docs', docs.map(d => `<button data-go="#/home?id=${esc(d.invId)}&tab=documents"><b>${esc(d.name)}</b> <span class="muted">${esc(S.inventory().find(v => v.id === d.invId)?.address || '')}</span></button>`))
+      + sec('q.leads', leads.map(p => `<button data-id="${esc(p.id)}"><b>${esc(p.address)}</b> <span class="muted">${esc(p.zip)} · ${esc(p.owners?.[0]?.name || '')}</span></button>`))
+      || `<button disabled class="muted">0 ${esc(t('rows'))}</button>`
     res.hidden = false
   })
-  res.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) { openDrawer(b.dataset.id); res.hidden = true; q.value = '' } })
+  res.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { res.hidden = true; q.value = ''; location.hash = g.dataset.go; return } const b = e.target.closest('[data-id]'); if (b) { openDrawer(b.dataset.id); res.hidden = true; q.value = '' } })
   document.addEventListener('click', e => { if (!e.target.closest('.search')) res.hidden = true })
 }
 
@@ -183,7 +193,7 @@ function pwModal() {
 let lastRoute = null
 function route() {
   const { route: r, q } = parseHash()
-  $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r))
+  $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'home' && a.dataset.r === 'cartera')))
   $$('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === r || (a.dataset.tab === 'properties' && r === 'foreclosures')))
   $('#title').textContent = t('nav.' + r)
   if (r !== 'settings') applyBrand(S.brand())

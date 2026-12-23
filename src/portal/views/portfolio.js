@@ -138,7 +138,7 @@ export function oblModal(ob, invId, done, preset = null) {
       e.preventDefault()
       const v = Object.fromEntries(new FormData(f))
       if (v.freq !== 'monthly' && !v.dueDate) return toast(t('pf.need_date'))
-      try { await S.saveObligation({ ...o, ...v, invId: v.invId || null, dir: S.dirOf(v.kind), autopay: !!v.autopay, remind: !!v.remind }); close(); toast(t('org.saved')); done() } catch (err) { toast(err.message) }
+      try { await S.saveObligation({ ...o, ...v, invId: v.invId || null, dir: v.kind === o.kind && o.dir ? o.dir : S.dirOf(v.kind), autopay: !!v.autopay, remind: !!v.remind }); close(); toast(t('org.saved')); done() } catch (err) { toast(err.message) }
     }
   })
 }
@@ -184,7 +184,7 @@ export function payModal(it, done) {
     })
     box.querySelector('[data-undo]')?.addEventListener('click', async () => { await S.undoPayment(it); close(); done() })
     box.querySelector('[data-waive]')?.addEventListener('click', async () => { await S.recordPayment(it, { paid: 0, status: 'waived', paidOn: new Date().toISOString().slice(0, 10), notes: f.notes.value }); close(); done() })
-    f.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); if (partial) { const now = +v.paid || 0; v.paid = before + now; v.notes = [p.notes, `+${money(now)} ${v.paidOn}${v.method ? ' ' + v.method : ''}`, v.notes].filter(Boolean).join(' · ') }; try { await S.recordPayment(it, v); close(); toast(inbound ? t('pf.saved_in') : t('pf.saved_out')); done() } catch (err) { toast(err.message) } }
+    f.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); if (partial) { const now = +v.paid || 0; v.paid = before + now; const line = (a, d, m) => `+$${(+a).toFixed(2)} ${d}${m ? ' ' + String(m).replace(/·/g, '-') : ''}`; v.notes = [p.notes, !/\+\$[\d,.]+ \d{4}-/.test(p.notes || '') && p.paidOn && before ? line(before, p.paidOn, p.method) : '', line(now, v.paidOn, v.method), v.notes].filter(Boolean).join(' · ') }; try { await S.recordPayment(it, v); close(); toast(inbound ? t('pf.saved_in') : t('pf.saved_out')); done() } catch (err) { toast(err.message) } }
   })
 }
 

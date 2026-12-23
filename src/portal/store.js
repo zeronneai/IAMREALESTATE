@@ -1026,7 +1026,7 @@ export const obligations = () => (MODE === 'demo' ? demoFin().obligations : obls
 // wins, then the latest mortgage statement, then what was typed on the home.
 export function homeFacts(v) {
   const obs = obligations().filter(o => o.invId === v.id && o.active !== false)
-  const rentOb = obs.find(o => o.kind === 'rent') || obs.find(o => (o.dir || dirOf(o.kind)) === 'in')
+  const rentOb = obs.find(o => o.kind === 'rent') || obs.find(o => (o.dir || dirOf(o.kind)) === 'in' && o.freq !== 'once')
   const mortOb = obs.find(o => o.kind === 'mortgage')
   const st = (v.statements || []).at(-1) || null
   const perMonth = o => o.freq === 'quarterly' ? o.amount / 3 : o.freq === 'yearly' ? o.amount / 12 : o.freq === 'once' ? 0 : +o.amount || 0
@@ -1057,25 +1057,45 @@ export function amountFor(ob, period) {
 export async function addAdjustment({ obId, period, kind, amount, reason }) {
   if (!ADJ_KINDS.includes(kind)) throw new Error('kind')
   const v = { obId, period, kind, amount: Math.abs(+amount || 0), reason: String(reason || '').trim().slice(0, 300) }
-  if (MODE === 'demo' || !sb) { adjustments().push({ oblId: v.obId, period: v.period, kind: v.kind, amount: v.amount, reason: v.reason, id: uid('adj'), at: new Date().toISOString() }); persist(); emit(); return }
+  if (MODE === 'demo' || !sb) { adjustments().push({ oblId: v.obId, period: v.period, kind: v.kind, amount: v.amount, reason: v.reason, id: uid('adj'), at: new Date().toISOString() }); persist(); emit(); return resyncPay(obId, period) }
   const { error } = await sb.from('pay_adjustments').insert({ obligation_id: obId, period, kind, amount: v.amount, reason: v.reason || null })
   if (error) throw new Error((/relation|schema cache/i.test(error.message) ? t('pf.e_sql') : t('team.e_error')) + ' (' + error.message + ')')
   await loadFinance()
+  await resyncPay(obId, period)
 }
-export async function removeAdjustment(id) {
-  if (MODE === 'demo' || !sb) { const l = adjustments(); const i = l.findIndex(a => a.id === id); if (i >= 0) l.splice(i, 1); persist(); emit(); return }
-  const { error } = await sb.from('pay_adjustments').delete().eq('id', id)
+// A charge added to a month that was already paid leaves a balance; removing it settles the month again.
+async function resyncPay(obId, period) {
+  const ob = obligations().find(o => o.id === obId), pay = payments().find(x => x.oblId === obId && x.period === period)
+  if (!ob || !pay || pay.status === 'waived') return
+  const due = amountFor(ob, period), status = pay.paid + 0.01 >= due ? 'paid' : 'partial'
+  if (status === pay.status) return
+  if (MODE === 'demo' || !sb) { pay.status = status; pay.amountDue = due; persist(); emit(); return }
+  const { error } = await sb.from('payments').update({ status, amount_due: due }).eq('id', pay.id)
   if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
   await loadFinance()
 }
+export async function removeAdjustment(id) {
+  const was = adjustments().find(a => a.id === id)
+  if (MODE === 'demo' || !sb) { const l = adjustments(); const i = l.findIndex(a => a.id === id); if (i >= 0) l.splice(i, 1); persist(); emit(); return was && resyncPay(was.oblId, was.period) }
+  const { error } = await sb.from('pay_adjustments').delete().eq('id', id)
+  if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
+  await loadFinance()
+  if (was) await resyncPay(was.oblId, was.period)
+}
 export async function loadFinance() {
   if (!sb) return
-  const [a, b] = await Promise.all([sb.from('obligations').select('*'), sb.from('payments').select('*').gte('period', monthStart(new Date(Date.now() - 400 * 86400e3)))])
-  if (a.error) return
+  // Two years of history. The database answers 1000 rows at a time, so it is read in pages.
+  const since = monthStart(new Date(Date.now() - 760 * 86400e3))
+  const paged = async table => { const out = []; for (let i = 0; i < 20; i++) { const r = await sb.from(table).select('*').gte('period', since).order('period', { ascending: false }).order('id').range(i * 1000, i * 1000 + 999); if (r.error) return i ? { data: out } : r; out.push(...(r.data || [])); if ((r.data || []).length < 1000) break } return { data: out } }
+  const [a, b] = await Promise.all([sb.from('obligations').select('*'), paged('payments')])
+  if (a.error || b.error) return
   obls = (a.data || []).map(oblRow); pays = (b.data || []).map(payRow)
   // Charges and credits on single months (works before pay_adjustments.sql: just none).
-  const c = await sb.from('pay_adjustments').select('*').gte('period', monthStart(new Date(Date.now() - 400 * 86400e3)))
+  const c = await paged('pay_adjustments')
   adjs = c.error ? [] : (c.data || []).map(adjRow)
+  // Documents per home (works before home_docs_20261223.sql: just none).
+  const d = await sb.from('home_docs').select('*').order('created_at', { ascending: false })
+  docsReady = !d.error; homeDocs = d.error ? [] : (d.data || []).map(docRow)
   emit()
 }
 // Does an obligation fall in this period (YYYY-MM-01)?
@@ -1232,6 +1252,105 @@ export async function undoPayment(it) {
   if (!it.pay) return
   if (MODE === 'demo' || !sb) { db.payments = demoFin().payments.filter(x => x.id !== it.pay.id); persist(); emit(); return }
   await sb.from('payments').delete().eq('id', it.pay.id); await loadFinance()
+}
+// ---------- a home's charges (one time and monthly) and its documents ----------
+// One time charge on a home (down payment, attorney fee, repair...): description, amount and its own due date.
+export async function saveCharge({ id, invId, party, unit, label, amount, dueDate, notes }) {
+  const ex = id ? obligations().find(o => o.id === id) : null
+  const oldP = ex?.dueDate ? ex.dueDate.slice(0, 7) + '-01' : null, newP = dueDate.slice(0, 7) + '-01'
+  // No phone on it, so a charge never sends a text by itself.
+  await saveObligation({ ...(ex || { kind: 'other', dir: 'in', freq: 'once', grace: 0, active: true, remind: true }), ...(id ? { id } : {}), invId, party: party || '', unit: unit || '', label, labelWas: ex?.label || '', amount: +amount || 0, dueDate, notes: notes ?? ex?.notes ?? '' })
+  if (!ex) return
+  const due = +amount || 0
+  if (oldP !== newP) {
+    // Its payments and adjustments follow the charge to the new month.
+    if (MODE === 'demo' || !sb) { payments().filter(x => x.oblId === id).forEach(x => { x.period = newP; x.dueDate = dueDate }); adjustments().filter(x => x.oblId === id).forEach(x => { x.period = newP }); persist(); emit() }
+    else {
+      const a = await sb.from('payments').update({ period: newP, due_date: dueDate }).eq('obligation_id', id)
+      const b = await sb.from('pay_adjustments').update({ period: newP }).eq('obligation_id', id)
+      const err = a.error || b.error; if (err) throw new Error(t('team.e_error') + ' (' + err.message + ')')
+      await loadFinance()
+    }
+  }
+  if (due !== +ex.amount || oldP !== newP) await resyncPay(id, newP)
+}
+// Every charge of a home: the last 2 years (older months only when something was recorded), this month, the next
+// `ahead` months, later months that already have a charge or payment, and one time charges on any date.
+export function homeCharges(invId, ahead = 1) {
+  const obs = obligations().filter(o => o.invId === invId && (o.dir || dirOf(o.kind)) === 'in'), ids = new Set(obs.map(o => o.id))
+  const now = new Date(), shift = k => monthStart(new Date(now.getFullYear(), now.getMonth() + k, 1))
+  const months = new Set(Array.from({ length: 24 + ahead + 1 }, (_, i) => shift(i - 24)))
+  for (const x of [...payments(), ...adjustments()]) if (ids.has(x.oblId)) months.add(x.period)
+  for (const o of obs) if (o.freq === 'once' && o.dueDate) months.add(o.dueDate.slice(0, 7) + '-01')
+  const out = [], old = shift(-11), far = shift(ahead)
+  for (const p of months) for (const i of periodItems(p)) {
+    if (i.ob.invId !== invId || !ids.has(i.ob.id)) continue
+    if (i.ob.freq !== 'once' && !i.pay && !i.adj.length && (p < old || p > far || i.ob.situation === 'vacant')) continue
+    out.push(chargeMath(i))
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due) || a.ob.id.localeCompare(b.ob.id))
+}
+const cents = n => Math.round((+n || 0) * 100) / 100
+// Total, paid, balance and state of one charge. A paid month keeps the amount it had when it was paid.
+export function chargeMath(i) {
+  const fee = i.pay?.lateFee || 0
+  let total = i.pay?.status === 'paid' && !i.adj.length ? i.pay.amountDue || i.pay.paid : i.amount
+  let paid = i.pay?.paid || 0
+  // A late fee typed with the payment: counted on both sides unless the amount received already includes it.
+  if (fee) { if (paid + 0.01 < total + fee) paid += fee; total += fee }
+  const waived = i.pay?.status === 'waived' || i.status === 'waived'
+  const balance = waived || i.pay?.status === 'paid' ? 0 : Math.max(0, cents(total - paid))
+  const state = waived ? 'waived' : balance < 0.01 && i.pay ? 'paid' : today() > addDays(i.due, i.ob.grace || 0) ? 'overdue' : 'unpaid'
+  return { ...i, total: cents(total), paid: cents(paid), balance, state, hasFee: !!fee || i.adj.some(a => a.kind === 'late_fee') }
+}
+// Each payment on a charge. Partial payments are written one after the other in the payment's notes
+// ("+$300.00 2026-12-03 Cash"); whatever is not listed there is the first payment.
+export function payEntries(pay) {
+  if (!pay || pay.status === 'waived') return []
+  const out = [...String(pay.notes || '').matchAll(/\+\$([\d,]+(?:\.\d+)?) (\d{4}-\d{2}-\d{2})([^·]*)/g)].map(m => ({ amount: +m[1].replace(/,/g, ''), on: m[2], method: m[3].trim() }))
+  const rest = cents(pay.paid - out.reduce((a, x) => a + x.amount, 0))
+  if (rest < -0.01) return [{ amount: pay.paid, on: pay.paidOn, method: pay.method }] // edited later: one line with the total
+  if (rest > 0.01) out.unshift({ amount: rest, on: out.length ? '' : pay.paidOn, method: out.length ? '' : pay.method })
+  return out
+}
+let homeDocs = [], docsReady = false
+const docRow = r => ({ id: r.id, invId: r.inventory_id, name: r.name, folder: r.folder || '', path: r.path, mime: r.mime || '', size: +r.size || 0, at: r.created_at })
+export const DOC_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+export const docs = invId => { const l = MODE === 'demo' ? (db.homeDocs ||= []) : homeDocs; return invId ? l.filter(d => d.invId === invId) : l }
+export async function addDoc(invId, file, folder = '') {
+  const ext = (file.name.split('.').pop() || '').toLowerCase(), mime = DOC_TYPES[ext]
+  if (!mime) throw new Error(t('hm.e_type'))
+  if (file.size > 25 * 1024 * 1024) throw new Error(t('hm.e_size'))
+  const meta = { name: file.name.slice(0, 200), folder: folder.trim().slice(0, 80) }
+  if (MODE === 'demo' || !sb) { docs().unshift({ id: uid('doc'), invId, ...meta, path: '', mime, size: file.size, at: new Date().toISOString(), url: URL.createObjectURL(file) }); emit(); return }
+  if (!docsReady) throw new Error(t('hm.e_sql'))
+  const path = `${myOrgId || 'org'}/${invId}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const up = await sb.storage.from('home-docs').upload(path, file, { contentType: mime, upsert: false })
+  if (up.error) throw new Error(t('hm.e_upload') + ' (' + up.error.message + ')')
+  const { data, error } = await sb.from('home_docs').insert({ inventory_id: invId, ...meta, path, mime, size: file.size }).select('*').single()
+  if (error) { await sb.storage.from('home-docs').remove([path]).catch(() => {}); throw new Error(t('hm.e_upload') + ' (' + error.message + ')') }
+  homeDocs.unshift(docRow(data)); emit()
+}
+export async function docUrl(d, download) {
+  if (d.url) return d.url
+  const { data, error } = await sb.storage.from('home-docs').createSignedUrl(d.path, 600, download ? { download: d.name } : undefined)
+  if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
+  return data.signedUrl
+}
+export async function updateDoc(id, { name, folder }) {
+  const d = docs().find(x => x.id === id); if (!d) return
+  const v = { name: name.trim().slice(0, 200) || d.name, folder: folder.trim().slice(0, 80) }
+  if (MODE !== 'demo' && sb) { const { error } = await sb.from('home_docs').update(v).eq('id', id); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')') }
+  Object.assign(d, v); emit()
+}
+export async function removeDoc(id) {
+  const d = docs().find(x => x.id === id); if (!d) return
+  if (MODE !== 'demo' && sb) {
+    const { error } = await sb.from('home_docs').delete().eq('id', id); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
+    await sb.storage.from('home-docs').remove([d.path]).catch(() => {})
+    homeDocs = homeDocs.filter(x => x.id !== id)
+  } else db.homeDocs = docs().filter(x => x.id !== id)
+  emit()
 }
 // First time setup for a home: suggest rent and mortgage from what Inventory already knows.
 export function suggestedObligations(v) {

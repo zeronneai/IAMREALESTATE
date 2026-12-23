@@ -1,6 +1,6 @@
 import { t } from '../i18n.js'
 import * as S from '../store.js'
-import { esc, money, date, modal, toast, icon, photoUrl } from '../ui.js'
+import { esc, money, date, modal, toast, icon, photoUrl, liveSearch } from '../ui.js'
 import { CAT, invCat } from '../cats.js'
 
 const STAT = ['acquisition', 'rehab', 'listed', 'rented', 'financed', 'owned', 'sold']
@@ -36,12 +36,13 @@ export function inventoryView(el) {
     <div class="chips"><button class="chip ${!filter ? 'on' : ''}" data-s="">${esc(t('f.all'))} · ${all.filter(v => v.status !== 'sold').length}</button>${STAT.map(s => `<button class="chip ${filter === s ? 'on' : ''}" data-s="${s}">${esc(t('is.' + s))} · ${all.filter(v => v.status === s).length}</button>`).join('')}</div>
     <span class="sp"></span><button class="btn ghost" data-jfillall title="${esc(t('jf.tip'))}">✨ ${esc(t('jf.all'))}</button><button class="btn gold" data-add>${icon('plus')}${esc(t('inv.add'))}</button>
   </div>
+  <label class="hm-search" style="margin-bottom:14px">${icon('search')}<input type="search" data-invq placeholder="${esc(t('hm.search_homes'))}" aria-label="${esc(t('hm.search_homes'))}"></label>
   <div class="inv-grid">${items.map(v => {
     const m = invMath(v); const over = (v.rehabActual || 0) > (v.rehabBudget || 0)
     const lp = v.parcelId && S.parcel(v.parcelId)
     // Real photos first; if none, the Google Street View photo of the address (until they upload theirs).
     const cover = v.listing?.photos?.[0] || (lp && !lp.demo ? photoUrl(lp, 'street', 640, 300, true) : (!v.demo && v.address ? photoUrl({ address: v.address, zip: v.zip, city: 'El Paso', state: 'TX' }, 'street', 640, 300, true) : null))
-    return `<article class="inv fade-in ${v.published ? 'is-pub' : ''}" data-id="${esc(v.id)}" style="--acc:${invCat(v) ? CAT[invCat(v)] : '#9a9a9a'}">
+    return `<article class="inv fade-in ${v.published ? 'is-pub' : ''}" data-find="${esc([v.address, v.zip, v.tenant, ...S.obligations().filter(o => o.invId === v.id && o.active !== false).map(o => `${o.party} ${o.unit}`)].join(' ').toLowerCase())}" data-id="${esc(v.id)}" style="--acc:${invCat(v) ? CAT[invCat(v)] : '#9a9a9a'}">
       ${cover ? `<img class="inv-cover" src="${esc(cover)}" alt="" onerror="this.remove()">` : ''}
       <button class="pub-toggle ${v.published ? 'on' : ''}" data-pub="${esc(v.id)}" ${v.status === 'sold' ? 'disabled' : ''} title="${esc(t(v.published ? 'pub.hint_on' : 'pub.hint_off'))}">
         <span class="pt-track"><span class="pt-knob"></span></span><span class="pt-label">${esc(t(v.published ? 'pub.public' : 'pub.internal'))}</span>
@@ -55,9 +56,11 @@ export function inventoryView(el) {
       ${f.mortgagePay || f.balance ? `<div class="row"><span>${esc(t('hf.mortgage'))}${f.lender ? ' · ' + esc(f.lender) : ''}</span><b>${f.mortgagePay ? money(f.mortgagePay) + '/mo' : ''}${f.balance ? ' · ' + esc(t('hf.bal')) + ' ' + money(f.balance) : ''}</b></div>` : ''}
       ${f.rent || f.costs ? `<div class="row"><span>${esc(t('hf.cashflow'))}</span><b style="color:${f.cashflow >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(f.cashflow)}/mo</b></div>` : ''}` })()}
       <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span><b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b></div>
+      <a class="btn sm" href="#/home?id=${esc(v.id)}" data-hm>${esc(t('hm.open'))}</a>
     </article>`
   }).join('')}</div>`
 
+  liveSearch(el.querySelector('[data-invq]'), el, '[data-find]')
   el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { filter = b.dataset.s; inventoryView(el) })
   // Fill every home at once: only empty fields, nothing the team typed is changed.
   el.querySelector('[data-jfillall]').onclick = async b => {
@@ -76,7 +79,7 @@ export function inventoryView(el) {
   el.querySelector('[data-add]').onclick = () => editInventory({ status: 'acquisition', acquiredOn: new Date().toISOString().slice(0, 10), docs: [], statements: [] }, () => inventoryView(el))
   el.querySelectorAll('[data-move]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = async () => { const v = S.inventory().find(x => x.id === sel.dataset.move); try { await S.saveInventory({ ...v, status: sel.value }); toast(t('toast.saved')) } catch (err) { toast(err.message) } inventoryView(el) } })
   el.querySelectorAll('[data-rehab]').forEach(b => b.onclick = e => { e.stopPropagation(); rehabModal(S.inventory().find(x => x.id === b.dataset.rehab), () => inventoryView(el)) })
-  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab]')) editInventory(S.inventory().find(v => v.id === c.dataset.id), () => inventoryView(el)) })
+  el.querySelectorAll('.inv').forEach(c => c.onclick = e => { if (!e.target.closest('[data-pub],[data-move],[data-rehab],[data-hm]')) editInventory(S.inventory().find(v => v.id === c.dataset.id), () => inventoryView(el)) })
   el.querySelectorAll('[data-pub]').forEach(b => b.onclick = async e => {
     e.stopPropagation()
     const v = S.inventory().find(x => x.id === b.dataset.pub)
@@ -109,7 +112,7 @@ function jarvisFill(v) {
   return out
 }
 
-function editInventory(v, done = () => {}) {
+export function editInventory(v, done = () => {}) {
   const fld = (k, label, type = 'number', extra = '') => `<div class="f"><label>${esc(label)}</label><input name="${k}" type="${type}" value="${esc(v[k] ?? '')}" ${extra}/></div>`
   modal(`<h3>${esc(v.address || t('inv.add'))}</h3>
   <form class="form-grid" data-f>

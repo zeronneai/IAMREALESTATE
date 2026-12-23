@@ -285,3 +285,9 @@ export function photoBox(p, kind) {
   modal(`<div class="ph-big"><img alt="" src="${photoUrl(p, kind, 640, 420)}"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><a class="btn sm" href="${gm}" target="_blank" rel="noopener">Google Maps</a><button class="btn sm gold" data-close>OK</button></div>`, null, { wide: true })
 }
+
+// Search box that hides what does not match while typing (each item carries its words in data-find).
+export function liveSearch(input, root, sel) {
+  if (!input) return
+  input.oninput = () => { const w = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean); root.querySelectorAll(sel).forEach(x => { x.hidden = !w.every(k => x.dataset.find.includes(k)) }) }
+}

@@ -2,7 +2,7 @@
 // Tabs: payments board (drag and drop like the HighLevel pipelines), homes, this month, to pay / to collect, mortgages.
 import { t, getLang } from '../i18n.js'
 import * as S from '../store.js'
-import { esc, money, date, toast, modal, confirmBox } from '../ui.js'
+import { esc, money, date, toast, modal, confirmBox, icon, liveSearch } from '../ui.js'
 import { portfolioView, financeView, payModal, oblModal, obTitle, pill, finDir, setFinDir, linkFor } from './portfolio.js'
 import { inventoryView } from './inventory.js'
 import { mortgages } from './mortgages.js'
@@ -58,7 +58,8 @@ function watchPayments(el) {
   }, 45000)
 }
 
-export function carteraView(el) {
+export function carteraView(el, q = {}) {
+  if (TABS.includes(q.tab)) tab = q.tab
   watchPayments(el)
   el.innerHTML = `<div class="cart-tabs fade-in">${TABS.map(k => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${esc(t('cart.t_' + k))}</button>`).join('')}</div><div data-body></div>`
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; carteraView(el) })
@@ -74,7 +75,10 @@ export function carteraView(el) {
 }
 
 function board(el) {
-  const items = S.periodItems(S.monthStart()).filter(i => i.ob.dir === 'in' && i.ob.active !== false)
+  // This month, plus one time charges from earlier months that still owe money.
+  const cur = S.monthStart(), oldOnce = [...new Set(S.obligations().filter(o => o.dir === 'in' && o.freq === 'once' && o.active !== false && o.dueDate && o.dueDate.slice(0, 7) + '-01' < cur).map(o => o.dueDate.slice(0, 7) + '-01'))]
+    .flatMap(p => S.periodItems(p)).filter(i => i.ob.dir === 'in' && i.ob.freq === 'once' && i.ob.active !== false && !S.isWebPayment(i.ob) && (!i.pay ? i.status !== 'waived' : i.pay.status === 'partial'))
+  const items = [...S.periodItems(cur), ...oldOnce].filter(i => i.ob.dir === 'in' && i.ob.active !== false)
   const rows = items.map(it => { const acc = account(it.ob); return { it, acc, col: colOf(it, acc) } })
   // Closed: rents and payments that ended (contract over, home sold, paid off). Drag back to reopen.
   const closed = S.obligations().filter(o => o.dir === 'in' && o.active === false).map(ob => ({ it: { ob, inv: ob.invId ? S.inventory().find(v => v.id === ob.invId) || null : null, amount: ob.amount, status: 'closed' }, acc: { owed: 0, next: null }, col: 'closed' }))
@@ -84,7 +88,7 @@ function board(el) {
   const live = rows.filter(r => r.col !== 'closed'), got = live.reduce((a, r) => a + (r.it.pay?.paid || 0), 0), exp = live.reduce((a, r) => a + r.it.amount, 0)
   const card = r => {
     const { it, acc } = r
-    return `<article class="kb-card" draggable="true" data-ob="${esc(it.ob.id)}">
+    return `<article class="kb-card" draggable="true" data-ob="${esc(it.ob.id)}" data-find="${esc([it.ob.party, it.inv?.address, it.ob.unit, obTitle(it.ob)].join(' ').toLowerCase())}">
       <b>${esc(it.ob.party || t('cart.no_tenant'))}</b>
       <small>${esc(it.inv?.address || t('pf.company_bill'))}${it.ob.unit ? ' · ' + esc(t('pf.unit')) + ' ' + esc(it.ob.unit) : ''}</small>
       <div class="kb-row"><span>${esc(obTitle(it.ob))}</span><b>${money(it.amount)}</b></div>
@@ -101,9 +105,11 @@ function board(el) {
     <div class="pf-kpi"><small>${esc(t('cart.k_plan'))}</small><b>${tot('payment_plan').length}</b><span class="muted">${tot('eviction').length} ${esc(t('pf.s_eviction').toLowerCase())}</span></div>
     <div class="pf-kpi"><small>${esc(t('cart.k_vacant'))}</small><b>${tot('vacant').length}</b><span class="muted">${esc(t('cart.k_vacant_s'))}</span></div>
   </div>
+  <label class="hm-search" style="margin-bottom:12px">${icon('search')}<input type="search" data-bq placeholder="${esc(t('hm.search_board'))}" aria-label="${esc(t('hm.search_board'))}"></label>
   <p class="muted fade-in" style="margin:0 0 10px;font-size:13px">${esc(t('cart.hint'))}</p>
   <div class="kb fade-in">${COLS.map(c => `<section class="kb-col" data-col="${c}"><header><b>${esc(t('cart.c_' + c))}</b><span class="count">${tot(c).length}</span></header><div class="kb-list">${tot(c).map(card).join('') || `<p class="kb-empty">${esc(t('cart.empty'))}</p>`}</div></section>`).join('')}</div>`
 
+  liveSearch(el.querySelector('[data-bq]'), el, '[data-find]')
   const find = id => rows.find(r => r.it.ob.id === id)
   el.querySelectorAll('.kb-card').forEach(c => {
     c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', c.dataset.ob); c.classList.add('dragging') })
@@ -192,6 +198,7 @@ export function tenantModal(ob, done) {
       ${acc.hist.map(i => row(i)).join('') || `<tr><td colspan="7" class="muted">${esc(t('cart.no_hist'))}</td></tr>`}
     </tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      ${inv ? `<a class="btn ghost" href="#/home?id=${esc(inv.id)}" data-close>${esc(t('hm.open'))}</a>` : ''}
       <button class="btn ghost" data-edit>${esc(t('seq.edit'))}</button>
       ${ob.partyPhone ? `<button class="btn ghost" data-rem>📱 ${esc(t('cart.send_rem'))}</button>` : ''}
       ${payIt ? `<button class="btn gold" data-pay>${esc(payIt.pay && payIt.pay.status !== 'partial' ? t('seq.edit') + ' · ' + t('pf.mark_received') : t('pf.mark_received'))}</button>` : ''}
@@ -220,7 +227,7 @@ export function tenantModal(ob, done) {
 const adjLine = a => `${S.adjCredit(a.kind) ? '−' : a.kind === 'set' ? '=' : '+'}${money(a.amount)} ${t('adj.k_' + a.kind)}${a.reason ? ': ' + a.reason : ''}`
 export function adjustModal(ob, period0, done, back) {
   const es = getLang() === 'es'
-  const months = [...monthsBack(12).reverse(), ...monthsAhead(6)].filter(p => S.applies(ob, p))
+  const months = [...new Set([...monthsBack(12), ...monthsAhead(6), ...(period0 ? [period0] : [])])].sort().filter(p => S.applies(ob, p))
   let period = period0 && months.includes(period0) ? period0 : (months.filter(p => p <= S.monthStart()).find(p => { const it = S.periodItems(p).find(i => i.ob.id === ob.id); return it && (!it.pay || it.pay.status === 'partial') && it.amount > 0 }) || S.monthStart())
   const mon = p => new Date(p + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'long', year: 'numeric' })
   const paint = (box, close) => {
