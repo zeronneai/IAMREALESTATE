@@ -19,6 +19,7 @@ const COLS = ['due', 'late', 'paid', 'payment_plan', 'eviction', 'vacant', 'clos
 let finMode = 'board' // To pay / To collect: board (Due, Paid, Late, Closed) or the list
 const SIT_COLS = ['payment_plan', 'eviction', 'vacant']
 const today = () => new Date().toISOString().slice(0, 10)
+const monthsAhead = n => { const out = []; const d = new Date(); for (let i = 1; i <= n; i++) out.push(S.monthStart(new Date(d.getFullYear(), d.getMonth() + i, 1))); return out }
 const monthsBack = n => { const out = []; const d = new Date(); for (let i = 0; i < n; i++) out.push(S.monthStart(new Date(d.getFullYear(), d.getMonth() - i, 1))); return out }
 
 // Everything about one incoming item (rent, wrap, loan): this month, balance, history, next payment.
@@ -32,7 +33,9 @@ export function account(ob) {
   for (const p of [S.monthStart(), ...[1, 2, 3].map(k => { const d = new Date(); return S.monthStart(new Date(d.getFullYear(), d.getMonth() + k, 1)) })]) {
     const it = S.periodItems(p).find(i => i.ob.id === ob.id); if (it && !it.pay) { next = it; break }
   }
-  return { hist, cur, owed, late, lastPaid, next }
+  // The next 6 months, so a charge or credit added ahead (say for January) can be seen and changed now.
+  const ahead = monthsAhead(6).map(p => S.periodItems(p).find(i => i.ob.id === ob.id)).filter(Boolean)
+  return { hist, ahead, cur, owed, late, lastPaid, next }
 }
 
 function colOf(it, acc) {
@@ -169,17 +172,24 @@ export function tenantModal(ob, done) {
   const es = getLang() === 'es', canAdj = S.role?.() !== 'viewer'
   const again = () => tenantModal(S.obligations().find(o => o.id === ob.id) || ob, done)
   // "Mark received" opens the oldest month that still owes money (a late payment goes to the month it is for), else this month.
+  const mon = i => new Date(i.period + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'short', year: 'numeric' })
+  // Each adjustment shows on its month with an ✕ to remove it, so a wrong charge is fixed right here.
+  const adjList = i => (i.adj?.length ? i.adj : S.adjFor(ob.id, i.period)).map(a => `<small class="adj-line ${S.adjCredit(a.kind) ? 'cr' : ''}">${esc(adjLine(a))}${canAdj && a.id ? ` <button type="button" class="x-del" data-rmadj="${esc(a.id)}" title="${esc(t('adj.remove'))}">✕</button>` : ''}</small>`).join('')
+  const row = (i, ahead) => `<tr class="${ahead ? 'is-ahead' : ''}"><td>${esc(mon(i))}</td><td>${esc(date(i.due))}</td><td class="num">${money(i.amount)}${adjList(i)}</td><td class="num">${i.pay ? money(i.pay.paid) : ''}</td><td>${esc(i.pay?.method || '')}</td><td>${ahead && !i.pay ? `<span class="pill">${esc(t('adj.upcoming'))}</span>` : pill(i)}</td><td style="white-space:nowrap">${!ahead && canAdj && (!i.pay || i.pay.status === 'partial') && i.amount > 0 ? `<button class="btn sm gold" data-payp="${esc(i.period)}">${esc(t('adj.record'))}</button> ` : ''}${canAdj ? `<button class="btn sm ghost" data-adj="${esc(i.period)}">${esc(ahead ? t('adj.add_short') : t('adj.adjust'))}</button>` : ''}</td></tr>`
+  const aheadAdj = acc.ahead.reduce((n, i) => n + S.adjFor(ob.id, i.period).length, 0), aheadOpen = aheadAdj > 0
   const payIt = [...acc.hist].reverse().find(i => i.due <= today() && i.amount > 0 && (!i.pay || i.pay.status === 'partial')) || acc.cur
   modal(`<h3>${esc(ob.party || t('cart.no_tenant'))}</h3>
     <p class="muted" style="margin:0">${esc(inv?.address || t('pf.company_bill'))}${ob.unit ? ' · ' + esc(t('pf.unit')) + ' ' + esc(ob.unit) : ''} · ${esc(obTitle(ob))}${ob.partyPhone ? ' · ' + esc(ob.partyPhone) : ''}</p>
     <div class="pf-kpis" style="margin:4px 0">
       <div class="pf-kpi"><small>${esc(t('cart.monthly'))}</small><b>${money(ob.amount)}</b><span class="muted">${esc(t('pf.due_day'))} ${esc(ob.dueDay || '')}</span></div>
       <div class="pf-kpi"><small>${esc(t('cart.balance'))}</small><b class="${acc.owed ? 'neg' : ''}">${money(acc.owed)}</b><span class="muted">${acc.late} ${esc(t('cart.months_late'))}</span></div>
-      <div class="pf-kpi"><small>${esc(t('cart.next'))}</small><b style="font-size:18px">${acc.next ? esc(date(acc.next.due)) : '–'}</b><span class="muted">${acc.lastPaid ? esc(t('cart.last_paid')) + ' ' + esc(date(acc.lastPaid.paidOn)) : ''}</span></div>
+      <div class="pf-kpi"><small>${esc(t('cart.next'))}</small><b style="font-size:18px">${acc.next ? esc(date(acc.next.due)) : '–'}</b><span class="muted">${acc.next ? money(acc.next.amount) + ' · ' : ''}${acc.lastPaid ? esc(t('cart.last_paid')) + ' ' + esc(date(acc.lastPaid.paidOn)) : ''}</span></div>
     </div>
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">${esc(t('adj.history'))}</b><span class="sp" style="flex:1"></span>${canAdj ? `<button class="btn sm gold" data-addc>+ ${esc(t('adj.add_charge'))}</button>` : ''}</div>
+    ${acc.ahead.length ? `<details class="ahead" ${aheadOpen ? 'open' : ''}><summary>${esc(t('adj.ahead').replace('{n}', acc.ahead.length))}${aheadAdj ? ` <span class="pill warn">${esc(t('adj.n').replace('{n}', aheadAdj))}</span>` : ''}</summary>
+      <div class="tbl-wrap"><table class="seq-tbl"><tbody>${acc.ahead.map(i => row(i, true)).join('')}</tbody></table></div></details>` : ''}
     <div class="tbl-wrap" style="max-height:300px"><table class="seq-tbl"><thead><tr><th>${esc(t('cart.period'))}</th><th>${esc(t('pf.due'))}</th><th class="num">${esc(t('pf.amount'))}</th><th class="num">${esc(t('cart.paid'))}</th><th>${esc(t('pf.method'))}</th><th></th><th></th></tr></thead><tbody>
-      ${acc.hist.map(i => `<tr><td>${esc(new Date(i.period + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'short', year: 'numeric' }))}</td><td>${esc(date(i.due))}</td><td class="num">${money(i.amount)}${i.adj?.length ? `<small class="dim" style="display:block" title="${esc(i.adj.map(a => adjLine(a)).join('\n'))}">${esc(t('adj.n').replace('{n}', i.adj.length))}</small>` : ''}</td><td class="num">${i.pay ? money(i.pay.paid) : ''}</td><td>${esc(i.pay?.method || '')}</td><td>${pill(i)}</td><td style="white-space:nowrap">${canAdj && (!i.pay || i.pay.status === 'partial') && i.amount > 0 ? `<button class="btn sm gold" data-payp="${esc(i.period)}">${esc(t('adj.record'))}</button> ` : ''}${canAdj ? `<button class="btn sm ghost" data-adj="${esc(i.period)}">${esc(t('adj.adjust'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${esc(t('cart.no_hist'))}</td></tr>`}
+      ${acc.hist.map(i => row(i)).join('') || `<tr><td colspan="7" class="muted">${esc(t('cart.no_hist'))}</td></tr>`}
     </tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
       <button class="btn ghost" data-edit>${esc(t('seq.edit'))}</button>
@@ -188,6 +198,11 @@ export function tenantModal(ob, done) {
     </div>`, (box, close) => {
     box.querySelector('[data-edit]').onclick = () => { close(); oblModal(ob, ob.invId, done) }
     box.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => { close(); adjustModal(ob, b.dataset.adj, done, again) })
+    box.querySelectorAll('[data-rmadj]').forEach(b => b.onclick = async e => {
+      e.stopPropagation()
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = t('adj.sure'); return }
+      try { await S.removeAdjustment(b.dataset.rmadj); toast(t('adj.removed')); close(); done?.(); again() } catch (err) { toast(err.message) }
+    })
     box.querySelector('[data-addc]')?.addEventListener('click', () => { close(); adjustModal(ob, null, done, again) })
     box.querySelector('[data-pay]')?.addEventListener('click', () => { close(); payModal(payIt, done) })
     box.querySelectorAll('[data-payp]').forEach(b => b.onclick = () => { const i = acc.hist.find(h => h.period === b.dataset.payp); if (i) { close(); payModal(i, done) } })
@@ -205,7 +220,7 @@ export function tenantModal(ob, done) {
 const adjLine = a => `${S.adjCredit(a.kind) ? '−' : a.kind === 'set' ? '=' : '+'}${money(a.amount)} ${t('adj.k_' + a.kind)}${a.reason ? ': ' + a.reason : ''}`
 export function adjustModal(ob, period0, done, back) {
   const es = getLang() === 'es'
-  const months = [...monthsBack(12).reverse(), ...[1, 2].map(k => { const d = new Date(); return S.monthStart(new Date(d.getFullYear(), d.getMonth() + k, 1)) })].filter(p => S.applies(ob, p))
+  const months = [...monthsBack(12).reverse(), ...monthsAhead(6)].filter(p => S.applies(ob, p))
   let period = period0 && months.includes(period0) ? period0 : (months.filter(p => p <= S.monthStart()).find(p => { const it = S.periodItems(p).find(i => i.ob.id === ob.id); return it && (!it.pay || it.pay.status === 'partial') && it.amount > 0 }) || S.monthStart())
   const mon = p => new Date(p + 'T12:00:00').toLocaleDateString(es ? 'es-MX' : 'en-US', { month: 'long', year: 'numeric' })
   const paint = (box, close) => {
@@ -223,6 +238,7 @@ export function adjustModal(ob, period0, done, back) {
       <form class="form-grid" data-af>
         <div class="f"><label>${esc(t('adj.type'))}</label><select name="kind">${S.ADJ_KINDS.map(k => `<option value="${k}">${esc(t('adj.k_' + k))}</option>`).join('')}</select></div>
         <div class="f"><label data-amtl>${esc(t('pf.amount'))}</label><input name="amount" type="number" step="0.01" min="0" required></div>
+        <p class="full adj-prev" data-prev></p>
         <div class="f full"><label>${esc(t('adj.reason'))}</label><input name="reason" maxlength="300" required placeholder="${esc(t('adj.reason_ph'))}"></div>
         <div class="full" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn ghost" data-back>${esc(back ? t('adj.back') : t('adj.close'))}</button>${it && it.amount > 0 && (!it.pay || it.pay.status === 'partial') ? `<button type="button" class="btn" data-recp>💵 ${esc(t('adj.record_month'))}</button>` : ''}<button class="btn gold">${esc(t('adj.save'))}</button></div>
       </form>`
@@ -235,7 +251,16 @@ export function adjustModal(ob, period0, done, back) {
       box.querySelector('[data-amtl]').textContent = k === 'set' ? t('adj.new_amount') : t('pf.amount')
       if (k === 'waive' && !f.amount.value) { const fees = list.filter(a => ['late_fee', 'eviction_fee', 'charge'].includes(a.kind)).reduce((x, a) => x + a.amount, 0); if (fees) f.amount.value = fees }
     }
-    f.kind.onchange = hint
+    // Live preview: what this month will owe after the adjustment, before saving it.
+    const prev = box.querySelector('[data-prev]')
+    const preview = () => {
+      const k = f.kind.value, a = Math.abs(+f.amount.value || 0), base = it?.amount ?? ob.amount
+      if (!f.amount.value) { prev.textContent = ''; return }
+      const nv = k === 'set' ? a : Math.max(0, base + (S.adjCredit(k) ? -a : a))
+      prev.innerHTML = `${esc(t('adj.preview').replace('{m}', mon(period)))} <b>${money(nv)}</b>${k === 'set' ? ` <span class="neg">${esc(t('adj.set_warn'))}</span>` : ''}`
+    }
+    f.kind.onchange = () => { hint(); preview() }
+    f.amount.oninput = preview
     box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
       if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = t('adj.sure'); return }
       try { await S.removeAdjustment(b.dataset.rm); toast(t('adj.removed')); paint(box, close); done?.() } catch (err) { toast(err.message) }

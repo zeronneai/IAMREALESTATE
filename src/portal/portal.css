@@ -1407,3 +1407,13 @@ html.dark .cb-card { background: var(--card, #1c1b19); }
 .invsw input:checked + .knob::after { transform: translateX(14px); }
 .invsw.on .lbl { color: #5cc46a; }
 .invsw input:focus-visible + .knob { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Payment history: the months ahead, and each charge or credit shown on its month. */
+.ahead { border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 10px; }
+.ahead summary { cursor: pointer; font: 650 13.5px/1.3 var(--ui); }
+.ahead .tbl-wrap { margin-top: 8px; max-height: 240px; }
+tr.is-ahead td { color: var(--muted); }
+.adj-line { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 11.5px; color: #e0a64b; white-space: nowrap; }
+.adj-line.cr { color: #5cc46a; }
+.adj-line .x-del { font-size: 11px; padding: 1px 5px; }
+.adj-prev { margin: 0; font-size: 13.5px; min-height: 18px; }
