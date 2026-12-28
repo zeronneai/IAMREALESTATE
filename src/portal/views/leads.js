@@ -124,19 +124,7 @@ export function leads(el, mode0, params = {}) {
   el.querySelector('[data-newp]').onclick = () => newProperty(mode)
   el.querySelectorAll('[data-invsw]').forEach(cb => cb.onchange = async () => {
     const p = S.parcels().find(x => x.id === cb.dataset.invsw); if (!p) return
-    if (cb.checked) {
-      // Slide on: it goes to Inventory right away (bought today, Acquisition). Numbers can be filled in later in Inventory.
-      try { await S.moveToInventory(p.id, {}); toast(t('own.done_sw')) } catch { cb.checked = false; toast(t('team.e_error')) }
-      return leads(el, 'properties')
-    }
-    // Slide off: take it out of Inventory, after a confirmation that says what goes with it.
-    cb.checked = true
-    const v = S.inventoryFor(p.id); if (!v) return leads(el, 'properties')
-    const money = (S.obligations?.() || []).some(o => o.invId === v.id) || (v.statements || []).length || v.purchasePrice
-    modal(`<h3>${esc(t('own.rm_title'))}</h3><p class="muted" style="margin:0">${esc(p.address)}</p><p style="margin:0">${esc(money ? t('own.rm_money') : t('own.rm_plain'))}</p>
-      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn danger" data-rm>${esc(t('own.rm_go'))}</button></div>`, (box, close) => {
-      box.querySelector('[data-rm]').onclick = async () => { try { await S.deleteInventory(v.id); close(); toast(t('own.rm_done')); leads(el, 'properties') } catch { toast(t('team.e_error')) } }
-    })
+    inventorySwitch(p, cb, () => leads(el, 'properties'))
   })
   el.querySelector('[data-reset]').onclick = () => { for (const k in f) f[k] = typeof f[k] === 'boolean' ? false : ''; leads(el, 'properties') }
   el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.view = b.dataset.v; leads(el, 'properties') })
@@ -186,5 +174,22 @@ function newProperty(mode) {
         if (p) openDrawer(p.id)
       } catch { toast(t('team.e_error')) }
     }
+  })
+}
+
+// The Inventory slide. Used in the property list and in the small property window.
+export async function inventorySwitch(p, cb, done = () => {}) {
+  if (cb.checked) {
+    // On: it goes to Inventory right away (bought today, Acquisition). Numbers can be filled in later in Inventory.
+    try { await S.moveToInventory(p.id, {}); toast(t('own.done_sw')) } catch { cb.checked = false; toast(t('team.e_error')) }
+    return done()
+  }
+  // Off: take it out of Inventory, after a confirmation that says what goes with it.
+  cb.checked = true
+  const v = S.inventoryFor(p.id); if (!v) return done()
+  const money = (S.obligations?.() || []).some(o => o.invId === v.id) || (v.statements || []).length || v.purchasePrice
+  modal(`<h3>${esc(t('own.rm_title'))}</h3><p class="muted" style="margin:0">${esc(p.address)}</p><p style="margin:0">${esc(money ? t('own.rm_money') : t('own.rm_plain'))}</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost" data-close>${esc(t('cancel'))}</button><button class="btn danger" data-rm>${esc(t('own.rm_go'))}</button></div>`, (box, close) => {
+    box.querySelector('[data-rm]').onclick = async () => { try { await S.deleteInventory(v.id); close(); toast(t('own.rm_done')); done() } catch { toast(t('team.e_error')) } }
   })
 }

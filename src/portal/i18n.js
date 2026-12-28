@@ -786,7 +786,7 @@ const D = {
   'jv.ctx': ['Let Jarvis see a summary of the portal (totals, late items, listings)', 'Que Jarvis vea un resumen del portal (totales, atrasados, casas en venta)'],
   'jv.private': ['Chats are saved in this browser only.', 'Las conversaciones se guardan solo en este navegador.'],
   'jv.hello': ['Hi, I am Jarvis.', 'Hola, soy Jarvis.'], 'jv.hello_sub': ['Brainstorm deals, marketing, scripts and strategy with me.', 'Hagamos lluvia de ideas: tratos, marketing, guiones y estrategia.'],
-  'jv.ph': ['Ask Jarvis anything... (Enter to send, Shift+Enter for a new line)', 'Pregúntale a Jarvis... (Enter para enviar, Shift+Enter para salto de línea)'], 'jv.send': ['Send', 'Enviar'],
+  'jv.ph': ['Ask Jarvis anything...', 'Pregúntale a Jarvis...'], 'jv.send': ['Send', 'Enviar'],
   'jv.demo': ['This is the demo. In the real portal Jarvis answers with Claude, using your numbers if you allow it.', 'Este es el demo. En el portal real Jarvis contesta con Claude, usando sus números si lo permiten.'],
   'jv.e_no_llm': ['Jarvis is not connected yet (ANTHROPIC_API_KEY).', 'Jarvis todavía no está conectado (ANTHROPIC_API_KEY).'], 'jv.e_llm_failed': ['Jarvis could not answer. Try again.', 'Jarvis no pudo contestar. Intenta de nuevo.'],
   'nav.calendar': ['Calendar', 'Calendario'],

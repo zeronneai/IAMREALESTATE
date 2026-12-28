@@ -89,7 +89,30 @@ function installApp() {
 }
 
 const TOP = [['dashboard', 'dashboard'], ['properties', 'foreclosures'], ['deals', 'lists'], ['contacts', 'users'], ['inbox', 'inbox'], ['calls', 'phone'], ['calendar', 'calendar'], ['cartera', 'mortgages'], ['jarvis', 'spark']]
+// Computer: the Dashboard stays put and every section opens as a window on top of it. Phone and finance role: normal pages.
+const popMode = () => innerWidth > 860 && allowed('dashboard')
+const winEl = () => $('.w2.cw')
+let stack = []
+function closeWin() { const w = winEl(); stack = []; if (!w) return; delete $('.view', w).dataset.route; w.remove(); document.body.classList.remove('w2-on') }
+function openWin(r) {
+  let w = winEl()
+  if (!w) {
+    w = document.createElement('div'); w.className = 'w2 cw'
+    w.innerHTML = `<div class="w2-box" role="dialog"><header><button class="w2-b" data-wb>${esc(getLang() === 'es' ? 'Atrás' : 'Back')}</button><h2></h2><button class="w2-x" data-wx aria-label="${esc(getLang() === 'es' ? 'Cerrar' : 'Close')}">×</button></header><main class="view"></main></div>`
+    document.body.append(w); document.body.classList.add('w2-on')
+    let down = false; w.addEventListener('pointerdown', e => { down = e.target === w }); w.addEventListener('click', e => { if (e.target === w && down) location.hash = '#/dashboard' })
+    $('[data-wx]', w).onclick = () => { location.hash = '#/dashboard' }; $('[data-wb]', w).onclick = () => history.back()
+    $('[data-wx]', w).focus({ preventScroll: true })
+  }
+  const h = location.hash; if (stack.at(-2) === h) stack.pop(); else if (stack.at(-1) !== h) stack.push(h)
+  $('[data-wb]', w).hidden = stack.length < 2
+  $('.w2-box', w).className = 'w2-box ' + (r === 'jarvis' ? 'chat' : '')
+  $('h2', w).textContent = t('nav.' + r); $('.w2-box', w).setAttribute('aria-label', t('nav.' + r))
+  const old = $('.view', w), v = document.createElement('main'); v.className = 'view'; delete old.dataset.route; old.replaceWith(v)
+  return v
+}
 function shell() {
+  closeWin()
   app.className = ''
   const demo = S.MODE === 'demo'
   applyBrand(S.brand())
@@ -211,14 +234,21 @@ function route() {
   $('#title').textContent = t('nav.' + r)
   const tab = { foreclosures: 'properties', home: 'cartera', inventory: 'cartera', portfolio: 'cartera', finance: 'cartera', mortgages: 'cartera' }[r] || r
   $$('.tabs-top [data-t]').forEach(a => { a.classList.toggle('on', a.dataset.t === tab); a.dataset.t === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') })
-  const pt = $('[data-pgt]'); pt.hidden = r === 'dashboard'; pt.textContent = t('nav.' + r); topCounts()
+  const pop = popMode(), pt = $('[data-pgt]'); pt.hidden = pop || r === 'dashboard'; pt.textContent = t('nav.' + r); topCounts()
   if (r !== 'settings') applyBrand(S.brand())
   document.title = `${t('nav.' + r)} · ${S.orgName() && !/^i am real estate$/i.test(S.orgName()) ? S.orgName() : 'IAM Portal'}`
-  const view = $('#view')
+  const base = $('#view')
+  let view = base
+  if (pop) {
+    if (r === 'dashboard') closeWin()
+    if (r === 'dashboard' || base.dataset.route !== 'dashboard') { base.dataset.route = 'dashboard'; ROUTES.dashboard.render(base, q) }
+    if (r !== 'dashboard') view = openWin(r)
+  } else closeWin()
   if (lastRoute !== r) view.scrollTop = 0
   lastRoute = r
   view.dataset.route = r // async views check this before painting, so a slow load never covers another page
-  ROUTES[r].render(view, q)
+  if (!(pop && r === 'dashboard')) ROUTES[r].render(view, q)
+  if (pop && r === 'jarvis') $('[data-in]', view)?.focus()
   const pid = new URLSearchParams(location.hash.split('?')[1] || '').get('p')
   if (pid && S.parcel(pid) && !$('.drawer.show')) openDrawer(pid)
 }
@@ -226,7 +256,7 @@ function topCounts() { const n = { inbox: S.unreadCount(), calls: ROUTES.calls.c
 function refreshCounts() { topCounts(); $$('.nav a').forEach(a => { const r = ROUTES[a.dataset.r]; const c = a.querySelector('.count'); if (c && r.count) c.textContent = r.count() }) }
 
 let pend
-function rerender() { clearTimeout(pend); pend = setTimeout(() => { refreshCounts(); const { route: r } = parseHash(); if (!$('.modal') && !ROUTES[r].still) ROUTES[r].render($('#view'), {}) }, 60) }
+function rerender() { clearTimeout(pend); pend = setTimeout(() => { refreshCounts(); const { route: r } = parseHash(); if ($('.modal')) return; if (popMode()) { ROUTES.dashboard.render($('#view'), {}); if (r === 'dashboard') return } if (!ROUTES[r].still) ROUTES[r].render($('.w2.cw .view') || $('#view'), {}) }, 60) }
 
 function login(opts = {}) {
   app.className = ''
@@ -265,6 +295,8 @@ async function boot() {
   shell(); route(); renderBatch()
   window.addEventListener('hashchange', () => { if (!/[?&]p=/.test(location.hash) || parseHash().route !== lastRoute) route() })
   S.onChange(rerender)
+  let was = popMode(); addEventListener('resize', () => { if (popMode() !== was) { was = popMode(); route() } })
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && winEl() && !$('.modal') && !$('.drawer.show') && !$('.side.open')) location.hash = '#/dashboard' })
   onSel(() => {})
   onLang(() => { shell(); route(); renderBatch() })
 }

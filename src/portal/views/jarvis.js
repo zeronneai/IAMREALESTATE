@@ -7,6 +7,7 @@ import { esc, toast, icon } from '../ui.js'
 const KEY = 'iam_jarvis_v1'
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { chats: [], cur: null, ctx: true } } catch { return { chats: [], cur: null, ctx: true } } }
 const save = st => { try { localStorage.setItem(KEY, JSON.stringify({ ...st, chats: st.chats.slice(0, 40) })) } catch { /* storage full: keep in memory */ } }
+let sideOn = false
 let st = load(), busy = false, draft = ''
 
 // ---------- Voice: talk with the mic (browser speech recognition) and hear answers (browser speech). Free, no keys.
@@ -139,7 +140,7 @@ export function jarvisView(el) {
   if (pending) { const b = pending; pending = null; st.cur = null; setTimeout(() => ask(el, t('jv.deal_q') + '\n\n' + b), 0) }
   const chat = st.chats.find(c => c.id === st.cur) || null
   const lang = getLang()
-  el.innerHTML = `<div class="jv fade-in">
+  el.innerHTML = `<div class="jv fade-in ${sideOn ? 'side-on' : ''}">
     <aside class="jv-side card">
       <button class="btn gold" data-new style="width:100%">${icon('plus')}${esc(t('jv.new'))}</button>
       <div class="jv-list">${st.chats.map(c => `<button class="jv-item ${c.id === st.cur ? 'on' : ''}" data-c="${esc(c.id)}"><b>${esc(c.title || t('jv.untitled'))}</b><small>${esc(new Date(c.at).toLocaleDateString(lang === 'es' ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric' }))}</small></button>`).join('') || `<p class="muted" style="font-size:13px">${esc(t('jv.none'))}</p>`}</div>
@@ -150,6 +151,7 @@ export function jarvisView(el) {
       <small class="dim">${esc(t('jv.private'))}</small>
     </aside>
     <section class="jv-main card">
+      <div class="jv-bar"><button class="btn sm ghost" data-new2>${icon('plus')}${esc(t('jv.new'))}</button><button class="btn sm ghost" data-side aria-expanded="${sideOn}">${esc(lang === 'es' ? 'Chats anteriores y opciones' : 'Past chats and options')}</button></div>
       <div class="jv-msgs" data-msgs>${chat?.msgs.length ? chat.msgs.map((m, i) => `<div class="jv-bub ${m.role}">${m.role === 'assistant' ? md(m.content) + (canSpeak ? `<button class="jv-say" data-say="${i}">▶ ${esc(t('jv.speak'))}</button>` : '') : esc(m.content).replace(/\n/g, '<br>')}</div>`).join('') : `
         <div class="jv-hello"><div class="jv-orb">J</div><h3>${esc(t('jv.hello'))}</h3><p class="muted">${esc(t('jv.hello_sub'))}</p>
         <div class="jv-sugg">${SUGGEST[lang === 'es' ? 'es' : 'en'].map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`}
@@ -158,6 +160,8 @@ export function jarvisView(el) {
     </section></div>`
   const box = el.querySelector('[data-msgs]'); box.scrollTop = box.scrollHeight
   el.querySelector('[data-new]').onclick = () => { st.cur = null; save(st); jarvisView(el); el.querySelector('[data-in]')?.focus() }
+  el.querySelector('[data-new2]').onclick = () => el.querySelector('[data-new]').click()
+  el.querySelector('[data-side]').onclick = () => { sideOn = !sideOn; draft = el.querySelector('[data-in]').value; jarvisView(el) }
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { st.cur = b.dataset.c; save(st); jarvisView(el) })
   el.querySelector('[data-ctx]').onchange = e => { st.ctx = e.target.checked; save(st) }
   el.querySelector('[data-voice]')?.addEventListener('change', e => { st.voice = e.target.checked; save(st); if (!st.voice) stopTalk() })
@@ -192,5 +196,5 @@ async function ask(el, q) {
     if (st.voice || spokeLast) speak(reply)
   } catch (e) { toast(e.message); chat.msgs.pop(); draft = q; if (!chat.msgs.length) { st.chats = st.chats.filter(c => c.id !== chat.id); st.cur = null } }
   busy = false; spokeLast = false; save(st)
-  if (document.body.contains(el)) jarvisView(el)
+  if (document.body.contains(el)) { jarvisView(el); if (el.closest('.cw')) el.querySelector('[data-in]')?.focus() }
 }

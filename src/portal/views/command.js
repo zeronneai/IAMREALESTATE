@@ -6,7 +6,7 @@ import { esc, icon, date, money, modal, toast, photoUrl } from '../ui.js'
 import { daysUntil } from '../score.js'
 import { computeAlerts, dailySummary, cachedSummary, opportunities } from '../alerts.js'
 import { dealBrief } from '../drawer.js'
-import { analyzeDeal } from './jarvis.js'
+import { analyzeDeal, askJarvis } from './jarvis.js'
 import { apptModal } from './calendar.js'
 import { tr, go, hm, LISTS, DEALS, searchList, picker, everyone, propRow, personRow, propSheet, bindRows, msgRows, callRows, numbers, paintTodo, addOwn, missed, forget } from '../../portal2/core.js'
 import '../../portal2/preview.css'
@@ -22,6 +22,7 @@ const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase()
 const face = '<svg class="cc-face" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="44"/><path d="M14 52v18M106 52v18"/><circle class="eye" cx="45" cy="56" r="6.5"/><circle class="eye" cx="75" cy="56" r="6.5"/><path d="M46 75q14 11 28 0"/></svg>'
 
+let dTab = 'deals', askText = ''
 let fcTab = 'fc', kind = 'all', mode = 'week', shift = 0, weather = null
 const dead = p => p.status === 'dead'
 const day0 = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
@@ -40,6 +41,10 @@ function dealRows() {
   const b = S.inventory().filter(v => v.status === 'listed').map(v => ({ o: 1.5, title: v.address, price: v.listing?.price || v.listPrice, img: v.listing?.photos?.[0] || (v.demo ? null : { address: v.address, zip: v.zip, city: 'El Paso', state: 'TX' }), tag: tr('For sale', 'En venta'), c: 'ok', open: () => go('#/home?id=' + v.id) }))
   return [...a, ...b].sort((x, y) => x.o - y.o)
 }
+// Our homes: click one to see its units, charges, tenant, numbers and documents.
+const homeRows = () => S.inventory().filter(v => v.status !== 'sold').map(v => ({ title: v.address, sub: S.homeFacts(v).tenant || '', price: null, img: v.listing?.photos?.[0] || (v.demo ? null : { address: v.address, zip: v.zip, city: 'El Paso', state: 'TX' }), tag: t('is.' + v.status), c: v.status === 'listed' ? 'ok' : '', open: () => go('#/home?id=' + v.id) }))
+// "840 Barandal Dr, El Paso, TX 79907" reads better in two lines.
+const split = a => { const [x, ...r] = String(a || '').split(','); return [x.trim(), r.join(',').trim()] }
 function range() {
   const s = day0(), e = day0()
   if (mode === 'day') { s.setDate(s.getDate() + shift); e.setTime(s.getTime()); e.setDate(e.getDate() + 1) }
@@ -90,10 +95,11 @@ const ACTS = [
 
 // ---------- the screen
 export function command(el) {
+  const ai = el.querySelector('[data-ask] input'), typing = ai && document.activeElement === ai; if (ai) askText = ai.value
   const keep = {}; el.querySelectorAll('[data-sc]').forEach(x => { keep[x.dataset.sc] = x.scrollTop })
   forget()
   const ps = S.parcels(), fcN = ps.filter(p => p.foreclosure).length, sum = S.peopleSummary(), n = k => (sum ? sum.n[k].toLocaleString('en-US') : '')
-  const fc = fcRows(), ppl = (sum?.latest[kind] || []).map(p => ({ ...personRow(p), p })), ms = msgRows().slice(0, 12), un = S.unreadCount(), cl = callRows().slice(0, 12), mi = missed(), ev = events(), dl = dealRows(), fl = flow()
+  const fc = fcRows(), ppl = (sum?.latest[kind] || []).map(p => ({ ...personRow(p), p })), ms = msgRows().slice(0, 12), un = S.unreadCount(), cl = callRows().slice(0, 12), mi = missed(), ev = events(), deals = dealRows(), homes = homeRows(), dl = dTab === 'deals' ? deals : homes, fl = flow()
   const h = new Date().getHours(), hi = h < 12 ? tr('Good morning', 'Buenos días') : h < 19 ? tr('Good afternoon', 'Buenas tardes') : tr('Good evening', 'Buenas noches'), who = S.userName().split(' ')[0]
   const KP = { buyer: tr('Buyer', 'Comprador'), seller: tr('Seller', 'Vendedor'), renter: tr('Renter', 'Inquilino'), investor: tr('Investor', 'Inversionista'), agent: tr('Agent', 'Agente') }
   const empty = x => `<p class="cc-e">${esc(x)}</p>`
@@ -108,14 +114,17 @@ export function command(el) {
     <div class="cc-b" data-sc="c">${ppl.map((r, i) => `<div class="cc-row"><button class="cc-m" data-o="${i}"><i class="cc-av">${esc(initials(r.title))}</i><span class="g"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span>${KP[r.p.kind] ? pill(KP[r.p.kind], { buyer: 'ok', seller: 'gold' }[r.p.kind] || '') : ''}</button>${r.phone ? `<button class="p2-ic" data-cl="${i}" aria-label="${esc(tr('Call', 'Llamar') + ' ' + r.title)}">${icon('phone')}</button><button class="p2-ic" data-tx="${i}" aria-label="${esc(tr('Message', 'Mensaje') + ' ' + r.title)}">${icon('inbox')}</button>` : ''}</div>`).join('') || empty(sum ? tr('No contacts here yet.', 'Todavía no hay contactos aquí.') : tr('Loading contacts...', 'Cargando contactos...'))}</div><a class="cc-all" href="#/contacts">${esc(tr('View all contacts', 'Ver todos los contactos'))}</a></section>
   <section class="cc-p a-m" data-k="m"><header>${ic('inbox')}<h2><a href="#/inbox">${esc(tr('Messages', 'Mensajes'))}</a></h2>${un ? pill(`${un} ${tr('unread', 'sin leer')}`, 'gold') : ''}</header><div class="cc-b" data-sc="m">${ms.map((r, i) => `<button class="cc-row" data-ms="${i}"><i class="cc-av s">${icon('users')}</i><span class="g one"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span><small class="${r.tone ? 'new' : ''}">${esc(r.right)}</small></button>`).join('') || empty(tr('No messages yet.', 'Todavía no hay mensajes.'))}</div></section>
   <section class="cc-p a-l" data-k="l"><header>${ic('phone')}<h2><a href="#/calls">${esc(tr('Calls', 'Llamadas'))}</a></h2>${mi ? pill(`${mi} ${tr('to review', 'por revisar')}`, 'bad') : ''}</header><div class="cc-b" data-sc="l">${cl.map((r, i) => `<button class="cc-row" data-ca="${i}"><i class="cc-av s ${r.tone ? 'bad' : 'ok'}">${icon('phone')}</i><span class="g one"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span><small class="${r.tone ? 'new' : ''}">${esc(r.right)}</small></button>`).join('') || empty(tr('No calls yet.', 'Todavía no hay llamadas.'))}</div></section>
-  <div class="cc-j"><a class="cc-orb" href="#/jarvis" data-k="j">${face}<strong>Jarvis</strong><small>${esc(tr('AI Real Estate Assistant', 'Asistente de bienes raíces'))}</small></a><div class="cc-acts">${ACTS.map(([i, x], k) => `<button data-ac="${k}">${ic(i)}<span>${esc(x())}</span></button>`).join('')}</div></div>
+  <div class="cc-j"><a class="cc-orb" href="#/jarvis" data-k="j">${face}<strong>Jarvis</strong><small>${esc(tr('AI Real Estate Assistant', 'Asistente de bienes raíces'))}</small></a><form class="cc-ask" data-ask><input name="q" maxlength="2000" autocomplete="off" placeholder="${esc(tr('Ask Jarvis anything...', 'Pregúntale lo que sea a Jarvis...'))}" aria-label="${esc(tr('Ask Jarvis', 'Pregúntale a Jarvis'))}" value="${esc(askText)}"><button aria-label="${esc(tr('Send', 'Enviar'))}"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form><div class="cc-acts">${ACTS.map(([i, x], k) => `<button data-ac="${k}">${ic(i)}<span>${esc(x())}</span></button>`).join('')}</div></div>
   <section class="cc-p a-w" data-k="w"><header>${ic('bolt')}<h2>${esc(tr('Workflow', 'Flujo de trabajo'))}</h2></header><ol class="cc-flow">${fl.map(([i, x, c], k) => `<li><button data-fl="${k}"><i>${ic(i)}${c ? `<em>${c > 999 ? '999+' : c}</em>` : ''}</i><span>${esc(x)}</span></button></li>`).join('')}</ol></section>
   <section class="cc-p a-k" data-k="k"><header>${ic('calendar')}<h2><a href="#/calendar">${esc(tr('Calendar', 'Calendario'))}</a></h2><div class="cc-seg">${[['day', tr('Day', 'Día')], ['week', tr('Week', 'Semana')], ['month', tr('Month', 'Mes')]].map(([k, x]) => `<button data-cm="${k}" class="${mode === k ? 'on' : ''}">${esc(x)}</button>`).join('')}</div></header>
     <div class="cc-nav"><button data-cs="-1" aria-label="${esc(tr('Before', 'Antes'))}">‹</button><b>${esc(range().label)}</b><button data-cs="1" aria-label="${esc(tr('After', 'Después'))}">›</button></div>
     <div class="cc-b" data-sc="k">${ev.map((a, i) => `<button class="cc-ev" data-ev="${i}"><time>${mode === 'day' ? '' : `<small>${esc(new Date(a.start).toLocaleDateString(loc(), mode === 'week' ? { weekday: 'short' } : { month: 'short', day: 'numeric' }))}</small>`}${esc(hm(a.start))}</time><i style="background:${KC[a.kind] || '#9a9a9a'}"></i><span>${esc(a.title)}</span></button>`).join('') || empty(tr('Nothing scheduled.', 'Nada agendado.'))}</div><button class="cc-all" data-nev>${esc(tr('New appointment', 'Nueva cita'))}</button></section>
-  <section class="cc-p a-d" data-k="d"><header>${ic('layers')}<h2>${esc(tr('Deals', 'Negocios'))}</h2>${pill(`${dl.length} ${tr('active', 'activos')}`, 'gold')}</header><div class="cc-b" data-sc="d">${dl.slice(0, 14).map((r, i) => `<button class="cc-row" data-dl="${i}">${thumb(r.img)}<span class="g"><b>${esc(r.title)}</b></span><span class="n">${r.price ? money(r.price) : ''}</span>${pill(r.tag, r.c)}</button>`).join('') || empty(tr('No active deals yet.', 'Todavía no hay negocios activos.'))}</div><a class="cc-all" href="#/deals">${esc(tr('View all deals', 'Ver todos los negocios'))}</a></section>
+  <section class="cc-p a-d" data-k="d"><header>${ic('layers')}<h2>${esc(tr('Deals', 'Negocios'))}</h2></header><div class="cc-tabs">${[['deals', tr('Active deals', 'Negocios activos'), deals.length], ['homes', tr('Our properties', 'Nuestras propiedades'), homes.length]].map(([k, x, n]) => `<button data-dt="${k}" class="${dTab === k ? 'on' : ''}">${esc(x)} <i>${n}</i></button>`).join('')}</div><div class="cc-b" data-sc="d">${dl.slice(0, 40).map((r, i) => `<button class="cc-row" data-dl="${i}">${thumb(r.img)}<span class="g"><b>${esc(split(r.title)[0])}</b><small>${esc(r.sub || split(r.title)[1])}</small></span><span class="n">${r.price ? money(r.price) : ''}</span>${pill(r.tag, r.c)}</button>`).join('') || empty(tr('No active deals yet.', 'Todavía no hay negocios activos.'))}</div><div class="cc-two"><a class="cc-all" href="#/deals">${esc(tr('All deals', 'Todos los negocios'))}</a><a class="cc-all" href="#/inventory">${esc(tr('Our properties', 'Nuestras propiedades'))}</a></div></section>
   <nav class="cc-kp">${kpis().map(([i, v, x, u]) => `<a href="${u}">${ic(i)}<span><b>${esc(v)}</b><small>${esc(x)}</small></span></a>`).join('')}</nav></div>`
   const on = (s, f) => el.querySelectorAll(s).forEach(b => { b.onclick = () => f(b) })
+  const af = el.querySelector('[data-ask]'); af.onsubmit = e => { e.preventDefault(); const v = af.q.value.trim(); if (!v) return af.q.focus(); askText = ''; af.reset(); askJarvis(v) }
+  if (typing) { const x = af.q; x.focus({ preventScroll: true }); x.setSelectionRange(x.value.length, x.value.length) }
+  on('[data-dt]', b => { dTab = b.dataset.dt; command(el) })
   on('[data-ft]', b => { fcTab = b.dataset.ft; command(el) }); on('[data-pk]', b => { kind = b.dataset.pk; command(el) }); on('[data-cm]', b => { mode = b.dataset.cm; shift = 0; command(el) }); on('[data-cs]', b => { shift += +b.dataset.cs; command(el) })
   on('[data-fc]', b => propSheet(fc[+b.dataset.fc].id)); bindRows(el.querySelector('.a-c'), ppl); on('[data-ms]', b => ms[+b.dataset.ms].open()); on('[data-ca]', b => cl[+b.dataset.ca].open())
   on('[data-ev]', b => apptModal(ev[+b.dataset.ev], () => {})); on('[data-nev]', () => apptModal(null, () => {})); on('[data-dl]', b => dl[+b.dataset.dl].open()); on('[data-ac]', b => ACTS[+b.dataset.ac][2](b)); on('[data-fl]', b => fl[+b.dataset.fl][3]())

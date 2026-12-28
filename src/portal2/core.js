@@ -1,5 +1,6 @@
 // Shared pieces of the preview portals: rows (properties, people, tenants), quick windows with the actions, to do list.
 // Same data and same screens as the portal; nothing is copied.
+import { inventorySwitch } from '../portal/views/leads.js'
 import * as S from '../portal/store.js'
 import { t, getLang } from '../portal/i18n.js'
 import { esc, date, modal, toast, icon, photoUrl } from '../portal/ui.js'
@@ -84,6 +85,7 @@ function sheet({ title, sub, img, facts = [], extra = '', actions }) {
     <div class="p2-acts">${actions.map((a, i) => `<button class="${a.main ? 'main' : ''}" data-a="${i}" ${a.off ? 'disabled' : ''}>${icon(a.icon)}<span>${esc(a.name)}</span></button>`).join('')}</div>
     ${facts.length ? `<dl class="p2-facts">${facts.map(([k, v, c]) => `<div><dt>${esc(k)}</dt><dd class="${c || ''}">${esc(v || tr('Not on file', 'Sin dato'))}</dd></div>`).join('')}</dl>` : ''}${extra}`, (box, close) => {
     box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { close(); actions[+b.dataset.a].run() })
+    box.querySelector('[data-inv]')?.addEventListener('change', e => { const cb = e.target, id = cb.dataset.inv, off = !cb.checked; if (off) close(); inventorySwitch(S.parcel(id), cb, () => { if (!off) close(); propSheet(id) }) })
     box.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { close(); extraCall(b.dataset.pc) })
     box.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { close(); extraText(b.dataset.pt) })
   })
@@ -109,7 +111,7 @@ export function propSheet(id) {
       [tr('Taxes owed', 'Impuestos atrasados'), d.taxDue ? usd(d.taxDue) : usd(0)],
       [tr('Liens', 'Gravámenes'), liens.length ? liens.map(l => [l.holder || l.type, l.amount ? usd(l.amount) : ''].filter(Boolean).join(' ')).join(', ') : tr('None found', 'No se encontraron')],
     ],
-    extra: phones.length ? `<div class="p2-ph">${phones.map(x => `<div><span>${esc(fmt(x.v))}</span>${x.blocked ? `<em class="bad">${esc(tr('Do not call', 'No llamar'))}</em>` : `<button class="btn sm ghost" data-pc="${esc(x.v)}">${esc(tr('Call', 'Llamar'))}</button><button class="btn sm ghost" data-pt="${esc(x.v)}">${esc(tr('Message', 'Mensaje'))}</button>`}</div>`).join('')}</div>` : '',
+    extra: (isFinance() ? '' : `<label class="invsw p2-inv ${own ? 'on' : ''}"><input type="checkbox" data-inv="${esc(p.id)}" ${own ? 'checked' : ''}><span class="knob"></span><span class="lbl">${esc(own ? tr('In our Inventory', 'En nuestro Inventario') : tr('Move to our Inventory', 'Pasar a nuestro Inventario'))}</span></label>`) + (phones.length ? `<div class="p2-ph">${phones.map(x => `<div><span>${esc(fmt(x.v))}</span>${x.blocked ? `<em class="bad">${esc(tr('Do not call', 'No llamar'))}</em>` : `<button class="btn sm ghost" data-pc="${esc(x.v)}">${esc(tr('Call', 'Llamar'))}</button><button class="btn sm ghost" data-pt="${esc(x.v)}">${esc(tr('Message', 'Mensaje'))}</button>`}</div>`).join('')}</div>` : ''),
     actions: [
       { icon: 'phone', name: tr('Call', 'Llamar'), main: 1, off: !ok, run: () => callProp(p, ok.v) },
       { icon: 'inbox', name: tr('Message', 'Mensaje'), off: !ok, run: () => startConversation(p.id, ok.v) },
