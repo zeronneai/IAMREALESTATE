@@ -292,7 +292,7 @@ export function boughtModal(p, done) {
 }
 
 // What Jarvis gets to analyze a deal: the property facts only (no owner names, phones or emails).
-function dealBrief(p) {
+export function dealBrief(p) {
   const d = p._d || {}, f = p.foreclosure, money = n => n ? '$' + Math.round(n).toLocaleString('en-US') : ''
   const lines = [
     `Address: ${[p.address, p.city, p.state, p.zip].filter(Boolean).join(', ')}`,

@@ -198,6 +198,7 @@ async function loadRole() {
     myRole = data?.role || null
   } catch { myRole = null }
 }
+export const userName = () => (MODE === 'demo' ? 'Robert' : session?.user?.user_metadata?.name || session?.user?.user_metadata?.full_name || '')
 export const userEmail = () => session?.user?.email || (MODE === 'demo' ? 'demo@iam.portal' : '')
 
 export function resetDemo() { try { localStorage.removeItem(KEY) } catch {} db = seed(); db.parcels.forEach(enrich); persist(); emit() }
@@ -1452,6 +1453,26 @@ export async function loadPeople(force = false) {
   ppl = out; pplLoaded = true; emit()
 }
 const last10 = s => String(s || '').replace(/\D/g, '').slice(-10)
+// Dashboard: how many contacts of each kind and the latest ones, without downloading the whole list (26k).
+let pplSum = null, pplSumAt = 0
+export function peopleSummary() {
+  const count = l => ({ all: l.length, ...Object.fromEntries(['buyer', 'seller', 'renter', 'investor'].map(k => [k, l.filter(p => p.kind === k).length])) })
+  const byDate = l => [...l].sort((a, b) => String(b.lastActivity || '').localeCompare(String(a.lastActivity || '')))
+  if (MODE === 'demo' || pplLoaded) { const l = byDate(people()); return { n: count(l), latest: Object.fromEntries(['all', 'buyer', 'seller', 'renter', 'investor'].map(k => [k, (k === 'all' ? l : l.filter(p => p.kind === k)).slice(0, 15)])) } }
+  return pplSum
+}
+export async function loadPeopleSummary() {
+  if (MODE === 'demo' || !sb || pplLoaded || Date.now() - pplSumAt < 120e3) return
+  pplSumAt = Date.now()
+  const ks = ['all', 'buyer', 'seller', 'renter', 'investor'], by = (q, k) => (k === 'all' ? q : q.eq('kind', k))
+  const [c, l] = await Promise.all([
+    Promise.all(ks.map(k => by(sb.from('people').select('id', { count: 'exact', head: true }), k))),
+    Promise.all(ks.map(k => by(sb.from('people').select('*'), k).order('last_activity', { ascending: false, nullsFirst: false }).limit(15))),
+  ])
+  if (c.some(x => x.error) || l.some(x => x.error)) return
+  pplSum = { n: Object.fromEntries(ks.map((k, i) => [k, c[i].count || 0])), latest: Object.fromEntries(ks.map((k, i) => [k, (l[i].data || []).map(personRow)])) }
+  emit()
+}
 export function personByPeer(peer) {
   if (!peer) return null
   const k = String(peer).includes('@') ? String(peer).toLowerCase() : last10(peer)

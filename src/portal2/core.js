@@ -31,7 +31,7 @@ export function propRow(p) {
   return { id: p.id, title: p.address, sub: [p.owners?.[0]?.name, p.zip].filter(Boolean).join(' · '), right: d.daysToSale >= 0 && d.daysToSale != null ? `${d.daysToSale} ${tr('days', 'días')}` : t('st.' + (p.status || 'new')), tone: d.daysToSale >= 0 && d.daysToSale <= 14 ? 'bad' : '',
     find: find(p.address, p.zip, ...(p.owners || []).map(o => o.name), p.foreclosure?.mortgagee, ...(p.contacts || []).map(c => digits(c.value))), phone: ph?.v || '', call: () => callProp(p, ph.v), text: () => startConversation(p.id, ph.v), open: () => propSheet(p.id) }
 }
-export const personRow = p => ({ id: p.id, title: p.name || fmt(p.phone) || p.email, sub: [p.stage, fmt(p.phone)].filter(Boolean).join(' · '), right: p.value ? usd(p.value) : '', find: find(p.name, p.email, p.stage, p.business, digits(p.phone), fmt(p.phone)), phone: p.dnd ? '' : p.phone, call: () => bridgeCall({ to: p.phone, name: p.name }), text: () => startPeerConversation(p.phone), open: () => personSheet(p.id) })
+export const personRow = p => ({ id: p.id, title: p.name || fmt(p.phone) || p.email, sub: [p.stage, fmt(p.phone)].filter(Boolean).join(' · '), right: p.value ? usd(p.value) : '', find: find(p.name, p.email, p.stage, p.business, digits(p.phone), fmt(p.phone)), phone: p.dnd ? '' : p.phone, call: () => bridgeCall({ to: p.phone, name: p.name }), text: () => startPeerConversation(p.phone), open: () => personSheet(p) })
 export function tenantRow(o) {
   const v = S.inventory().find(x => x.id === o.invId), owe = owed(o)
   return { id: o.id, title: o.party, sub: [v?.address, o.unit && `${t('pf.unit')} ${S.unitKey(o.unit)}`].filter(Boolean).join(' · '), right: owe > 0 ? `${tr('owes', 'debe')} ${usd(owe)}` : usd(o.amount), tone: owe > 0 ? 'bad' : '', owe, find: find(o.party, v?.address, o.unit, S.unitKey(o.unit), digits(o.partyPhone)), phone: o.partyPhone || '', call: () => bridgeCall({ to: o.partyPhone, name: o.party, address: v?.address || '' }), text: () => startPeerConversation(o.partyPhone), open: () => tenantSheet(o.id) }
@@ -118,8 +118,8 @@ export function propSheet(id) {
       { icon: 'properties', name: tr('Everything', 'Ver todo'), run: () => openDrawer(p.id) },
     ].filter(Boolean) })
 }
-export function personSheet(id) {
-  const p = S.people().find(x => x.id === id); if (!p) return
+export function personSheet(x) {
+  const p = typeof x === 'object' ? x : S.people().find(y => y.id === x); if (!p) return
   sheet({ title: p.name || fmt(p.phone) || p.email, sub: t('ppl.k1_' + p.kind) + (p.dnd ? ' · ' + tr('Do not contact', 'No contactar') : ''),
     facts: [[tr('Stage', 'Etapa'), p.stage], [tr('Phone', 'Teléfono'), fmt(p.phone)], [tr('Email', 'Correo'), p.email], ...(p.value ? [[tr('Value', 'Valor'), usd(p.value)]] : []), ...(p.notes ? [[tr('Notes', 'Notas'), p.notes]] : [])],
     actions: [

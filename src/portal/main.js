@@ -29,9 +29,12 @@ import { settingsView } from './views/settings.js'
 import { listenCounty, autoTraceForeclosures } from './countyfc.js'
 import { routeView } from './views/route.js'
 import { callsView } from './views/calls.js'
+import { command, dealsPage } from './views/command.js'
 
 const ROUTES = {
-  dashboard: { icon: 'dashboard', render: el => dashboard(el) },
+  dashboard: { icon: 'dashboard', render: el => command(el) },
+  deals: { icon: 'lists', render: (el, q) => dealsPage(el, q), still: true },
+  overview: { icon: 'map', render: el => dashboard(el) },
   // Foreclosures now live inside Properties (first section); old links land there.
   foreclosures: { icon: 'foreclosures', hide: true, render: (el, q) => { const u = new URLSearchParams(q); u.set('sec', 'fc'); location.replace('#/properties?' + u) } },
   properties: { icon: 'properties', render: (el, q) => leads(el, 'properties', q), count: () => S.parcels().length },
@@ -85,6 +88,7 @@ function installApp() {
     <div style="display:flex;justify-content:flex-end"><button class="btn gold" data-close>${esc(t('va.done'))}</button></div>`)
 }
 
+const TOP = [['dashboard', 'dashboard'], ['properties', 'foreclosures'], ['deals', 'lists'], ['contacts', 'users'], ['inbox', 'inbox'], ['calls', 'phone'], ['calendar', 'calendar'], ['cartera', 'mortgages'], ['jarvis', 'spark']]
 function shell() {
   app.className = ''
   const demo = S.MODE === 'demo'
@@ -106,18 +110,22 @@ function shell() {
     </aside>
     <div class="main">
       <header class="top">
-        <button class="burger" aria-label="menu" data-burger>${icon('menu')}</button>
+        <nav class="tabs-top" aria-label="Main"><a class="lg" href="#/dashboard" aria-label="Dashboard"><img src="${esc(S.brand().logo || '/img/iam-logo.png')}" alt="${esc(S.orgName() || 'I AM')}"></a>${TOP.filter(([k]) => allowed(k)).map(([k, ic]) => `<a href="#/${k}" data-t="${k}" class="${['jarvis', 'calendar'].includes(k) ? 'x' : ''}">${icon(ic)}<span>${esc(t('top.' + k))}</span><i data-tc="${k}"></i></a>`).join('')}</nav>
+        <button class="burger" aria-label="${esc(t('tab.more'))}" data-burger>${icon('menu')}<span>${esc(t('tab.more'))}</span></button>
         <h1 id="title"></h1>
         <div class="search">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" /><div class="search-res" id="qres" hidden></div></div>
         ${bellHtml()}
         <button class="theme-tg" data-theme title="${esc(t('theme.toggle'))}" aria-label="${esc(t('theme.toggle'))}">${document.documentElement.classList.contains('dark') ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>'}</button>
+        <button class="me" data-me title="${esc(S.userEmail())}" aria-label="${esc(S.userEmail())}">${esc(initials(S.userName() || S.userEmail()))}</button>
         <div class="lang"><button data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">EN</button><button data-lang="es" class="${getLang() === 'es' ? 'on' : ''}">ES</button></div>
       </header>
+      <h2 class="pg-t" data-pgt hidden></h2>
       <main class="view" id="view"></main>
     </div>
   </div>
   <nav class="tabbar" aria-label="Quick">${[['dashboard', 'dashboard'], ['properties', 'properties'], ['inbox', 'inbox'], ['calls', 'phone']].filter(([k]) => allowed(k) && ROUTES[k]).map(([k, ic]) => `<a href="#/${k}" data-tab="${k}">${icon(ic)}<span>${esc(t('tab.' + k))}</span>${k !== 'properties' && ROUTES[k].count && ROUTES[k].count() ? `<i>${ROUTES[k].count()}</i>` : ''}</a>`).join('')}<button type="button" data-tabmore>${icon('menu')}<span>${esc(t('tab.more'))}</span></button></nav>`
   $('[data-acct]').onclick = e => acctMenu(e.currentTarget)
+  $('[data-me]').onclick = e => acctMenu(e.currentTarget)
   $('[data-install]')?.addEventListener('click', installApp)
   mountBell(); listenCounty(); listenTaxes(); mountTaxBar(); listenLiens(); mountLienBar(); setTimeout(() => autoTraceForeclosures().finally(() => import('./countyfc.js').then(m => m.syncOpportunities()).then(n => n && import('./ui.js').then(u => u.toast(t('fc.opp').replace('{n}', n))))), 4000)
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang))
@@ -132,7 +140,7 @@ function shell() {
   $('[data-theme2]')?.addEventListener('click', () => $('[data-theme]')?.click())
   // Phone: the search is a button in the bar that opens the search field across the bar.
   const sr = $('.search')
-  sr?.addEventListener('click', () => { if (innerWidth <= 860 && !sr.classList.contains('open')) { sr.classList.add('open'); $('#q').focus() } })
+  sr?.addEventListener('click', () => { if (!sr.classList.contains('open')) { sr.classList.add('open'); $('#q').focus() } })
   $('#q')?.addEventListener('blur', () => setTimeout(() => { if (!$('#q').value) sr.classList.remove('open') }, 150))
   if (!window.__menuWired) { window.__menuWired = true
     document.addEventListener('pointerdown', e => { const sd = document.getElementById('side'); if (sd?.classList.contains('open') && !sd.contains(e.target) && !e.target.closest('[data-burger]')) { sd.classList.remove('open'); document.querySelector('.menu-scrim')?.classList.remove('show') } })
@@ -164,15 +172,20 @@ function acctMenu(anchor) {
   const m = document.createElement('div'); m.className = 'menu-pop'; m.setAttribute('role', 'menu')
   m.innerHTML = `<div class="hd">${esc(t('acct.signed_in'))}<br/><b style="color:var(--text)">${esc(S.userEmail())}</b></div>
     <button role="menuitem" data-pw>${esc(t('acct.change_pw'))}</button>
+    <button role="menuitem" data-ml>${getLang() === 'es' ? 'English' : 'Español'}</button>
+    <button role="menuitem" data-mt>${esc(t('theme.toggle'))}</button>
     <button role="menuitem" data-go="settings">${esc(t('nav.settings'))}</button>
     <a role="menuitem" href="/" style="padding:10px 12px;border-radius:10px;color:var(--text);font-size:14px">iamrealestate.co</a>
     ${S.MODE === 'supabase' ? `<button role="menuitem" data-out style="color:var(--bad)">${esc(t('logout'))}</button>` : ''}`
   document.body.append(m)
   const r = anchor.getBoundingClientRect()
-  m.style.left = Math.max(8, r.left) + 'px'; m.style.top = Math.max(8, r.top - m.offsetHeight - 8) + 'px'
+  m.style.left = Math.max(8, r.left) + 'px'; m.style.top = (r.top < 120 ? r.bottom + 8 : Math.max(8, r.top - m.offsetHeight - 8)) + 'px'
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 12)) + 'px'
   const close = () => { m.remove(); document.removeEventListener('mousedown', away) }
   const away = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) close() }
   setTimeout(() => { document.addEventListener('mousedown', away); document.addEventListener('touchstart', away, { passive: true }) }, 0)
+  m.querySelector('[data-ml]').onclick = () => { close(); setLang(getLang() === 'es' ? 'en' : 'es') }
+  m.querySelector('[data-mt]').onclick = () => { close(); $('[data-theme]')?.click() }
   m.querySelector('[data-pw]').onclick = () => { close(); pwModal() }
   m.querySelector('[data-go]').onclick = () => { close(); $('#side').classList.remove('open'); location.hash = '#/settings' }
   m.querySelector('[data-out]')?.addEventListener('click', () => S.signOut())
@@ -196,6 +209,9 @@ function route() {
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'home' && a.dataset.r === 'cartera')))
   $$('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === r || (a.dataset.tab === 'properties' && r === 'foreclosures')))
   $('#title').textContent = t('nav.' + r)
+  const tab = { foreclosures: 'properties', home: 'cartera', inventory: 'cartera', portfolio: 'cartera', finance: 'cartera', mortgages: 'cartera' }[r] || r
+  $$('.tabs-top [data-t]').forEach(a => { a.classList.toggle('on', a.dataset.t === tab); a.dataset.t === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') })
+  const pt = $('[data-pgt]'); pt.hidden = r === 'dashboard'; pt.textContent = t('nav.' + r); topCounts()
   if (r !== 'settings') applyBrand(S.brand())
   document.title = `${t('nav.' + r)} · ${S.orgName() && !/^i am real estate$/i.test(S.orgName()) ? S.orgName() : 'IAM Portal'}`
   const view = $('#view')
@@ -206,7 +222,8 @@ function route() {
   const pid = new URLSearchParams(location.hash.split('?')[1] || '').get('p')
   if (pid && S.parcel(pid) && !$('.drawer.show')) openDrawer(pid)
 }
-function refreshCounts() { $$('.nav a').forEach(a => { const r = ROUTES[a.dataset.r]; const c = a.querySelector('.count'); if (c && r.count) c.textContent = r.count() }) }
+function topCounts() { const n = { inbox: S.unreadCount(), calls: ROUTES.calls.count(), cartera: ROUTES.cartera.count() }; $$('[data-tc]').forEach(x => { const v = +n[x.dataset.tc] || 0; x.textContent = v ? (v > 99 ? '99+' : v) : '' }) }
+function refreshCounts() { topCounts(); $$('.nav a').forEach(a => { const r = ROUTES[a.dataset.r]; const c = a.querySelector('.count'); if (c && r.count) c.textContent = r.count() }) }
 
 let pend
 function rerender() { clearTimeout(pend); pend = setTimeout(() => { refreshCounts(); const { route: r } = parseHash(); if (!$('.modal') && !ROUTES[r].still) ROUTES[r].render($('#view'), {}) }, 60) }
