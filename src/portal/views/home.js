@@ -4,6 +4,7 @@ import * as S from '../store.js'
 import { esc, date, liveSearch, modal, toast, icon, photoUrl, confirmBox, toCSV, download } from '../ui.js'
 import { obTitle, payModal } from './portfolio.js'
 import { adjustModal } from './cartera.js'
+import { numbersTab } from './numbers.js'
 import { editInventory } from './inventory.js'
 
 const usd = n => (n < 0 ? '-$' : '$') + Math.abs(+n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -30,8 +31,8 @@ export function homeView(el, q = {}) {
   const redo = () => homeView(el)
   const units = S.homeUnits(v.id), multi = units.length > 1 || units.some(u => u.key)
   // The whole property (list of units), one unit, or a house with no units.
-  const top = multi && st.unit == null, TABS = top ? ['units', 'charges', 'documents'] : ['charges', 'tenants', 'documents']
-  if (q.tab === 'documents') st.tab = 'documents'
+  const top = multi && st.unit == null, TABS = top ? ['units', 'charges', 'numbers', 'documents'] : multi ? ['charges', 'tenants', 'documents'] : ['charges', 'tenants', 'numbers', 'documents']
+  if (['documents', 'numbers'].includes(q.tab)) st.tab = q.tab
   if (!TABS.includes(st.tab)) st.tab = TABS[0]
   const unit = multi && !top ? units.find(u => u.key === st.unit) || { key: st.unit, current: [], next: [], past: [] } : null
   const scope = unit || units[0] || { key: '', current: [], next: [], past: [] }
@@ -57,6 +58,7 @@ export function homeView(el, q = {}) {
   const body = el.querySelector('[data-hb]')
   if (st.tab === 'units') unitGrid(body, v, units)
   else if (st.tab === 'tenants') tenants(body, v, scope, redo)
+  else if (st.tab === 'numbers') numbersTab(body, v, redo)
   else if (st.tab === 'documents') documents(body, v, redo)
   else charges(body, v, redo)
 }

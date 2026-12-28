@@ -96,7 +96,7 @@ function agendaView(el) {
 }
 function payView(el) {
   if (typing(el)) return
-  forget(); el.innerHTML = '<div class="p2-list" data-l></div>' + foot([['cartera', tr('Payments board', 'Tablero de pagos')], ['inventory', tr('Our homes', 'Nuestras casas')]])
+  forget(); el.innerHTML = '<div class="p2-list" data-l></div>' + foot([['cartera', tr('Payments board', 'Tablero de pagos')], ['cartera?tab=numbers', tr('Loan and wrap numbers', 'Números de préstamos y wraps')], ['inventory', tr('Our homes', 'Nuestras casas')]])
   searchList($('[data-l]', el), tenants(), { ph: tr('Tenant, address or unit', 'Inquilino, dirección o unidad'), max: 60 })
 }
 function numbersView(el) {

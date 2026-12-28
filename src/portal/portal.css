@@ -1483,3 +1483,13 @@ a.hm-card { text-decoration: none; } .hm-units .hm-ct { min-height: 0; } .hm-tn 
 .hm-id select { height: 34px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--ink-2); color: var(--text); font: 650 14px/1 var(--ui); padding: 0 10px; max-width: 100%; }
 .hm-tr { flex: 1; min-width: 0; } .hm-tr small { display: block; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; } .card > .hm-doc:first-child { border-top: 0; }
 @media (max-width: 860px) { .hm-units { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .hm-units .hm-ct { flex-direction: row; flex-wrap: wrap; } .hm-tr { flex: 1 1 100%; } }
+
+/* Numbers of each home */
+.nb-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; } .nb-g dl { margin: 0; }
+.nb-r { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .nb-r:last-child { border: 0; } .nb-r dt { color: var(--muted); } .nb-r dd { margin: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; } .nb-r small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); } .nb-r .dim { font-weight: 400; }
+.nb-g .neg, .nb-t .neg, .nb-pv .neg, .modal p.neg { color: var(--bad); } .nb-g .pos, .nb-pv .pos { color: var(--ok); }
+.nb-wrap { max-height: calc(100dvh - 260px); } .nb-t td, .nb-t th { white-space: nowrap; } .nb-t .num { text-align: right; font-variant-numeric: tabular-nums; } .nb-t td small { display: block; } .nb-t tbody tr { cursor: pointer; } .nb-t td:first-child a { color: var(--text); text-decoration: none; }
+.nb-t thead th { position: sticky; top: 0; z-index: 2; background: var(--ink-2); } .nb-t tfoot th { position: sticky; bottom: 0; background: var(--ink-2); } .nb-t th:first-child, .nb-t td:first-child { position: sticky; left: 0; z-index: 1; background: var(--ink-1); max-width: 240px; white-space: normal; } .nb-t thead th:first-child, .nb-t tfoot th:first-child { z-index: 3; background: var(--ink-2); }
+.nb-pv { padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .nb-pv small { display: block; color: var(--muted); margin-top: 3px; }
+@media (max-width: 1000px) { .nb-g { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 860px) { .nb-t th:first-child, .nb-t td:first-child { max-width: 140px; } }
+.nb-t td:first-child, .nb-t th:first-child { min-width: 200px; } @media (max-width: 860px) { .nb-t td:first-child, .nb-t th:first-child { min-width: 130px; } }

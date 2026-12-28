@@ -1133,6 +1133,8 @@ export async function loadFinance() {
   adjs = c.error ? [] : (c.data || []).map(adjRow)
   // Documents per home (works before home_docs_20261223.sql: just none).
   const d = await sb.from('home_docs').select('*').order('created_at', { ascending: false })
+  const nb = await sb.from('home_numbers').select('*')
+  numsReady = !nb.error; nums = nb.error ? [] : (nb.data || []).map(numRow)
   docsReady = !d.error; homeDocs = d.error ? [] : (d.data || []).map(docRow)
   emit()
 }
@@ -1355,6 +1357,24 @@ export function payEntries(pay) {
   if (rest < -0.01) return [{ amount: pay.paid, on: pay.paidOn, method: pay.method }] // edited later: one line with the total
   if (rest > 0.01) out.unshift({ amount: rest, on: out.length ? '' : pay.paidOn, method: out.length ? '' : pay.method })
   return out
+}
+// ---------- numbers of a home (our loan, the wrap, cash invested, liens): table home_numbers
+const NUM = { owed: 'owed', monthly: 'monthly', rate: 'rate', lender: 'lender', balloonDate: 'balloon_date', balloonAmount: 'balloon_amount', wrapBalance: 'wrap_balance', wrapPayment: 'wrap_payment', wrapRate: 'wrap_rate', buyer: 'buyer', wrapBalloonDate: 'wrap_balloon_date', wrapBalloonAmount: 'wrap_balloon_amount', payStatus: 'pay_status', cashInvested: 'cash_invested', liens: 'liens', notes: 'notes' }
+const NUM_TEXT = ['lender', 'balloonDate', 'buyer', 'wrapBalloonDate', 'payStatus', 'liens', 'notes']
+let nums = [], numsReady = false
+const numRow = r => ({ invId: r.inventory_id, ...Object.fromEntries(Object.entries(NUM).map(([k, c]) => [k, r[c] == null ? null : NUM_TEXT.includes(k) ? r[c] : +r[c]])) })
+export const homeNumbers = invId => (MODE === 'demo' ? (db.homeNumbers ||= []) : nums).find(n => n.invId === invId) || null
+export async function saveHomeNumbers(invId, v) {
+  const n = { invId }
+  for (const k in NUM) { const x = typeof v[k] === 'string' ? v[k].trim() : v[k]; n[k] = x === '' || x == null ? null : NUM_TEXT.includes(k) ? x : +x }
+  if (MODE !== 'demo' && sb) {
+    if (!numsReady) throw new Error(t('pf.e_sql'))
+    const { error } = await sb.from('home_numbers').upsert({ inventory_id: invId, updated_at: new Date().toISOString(), ...Object.fromEntries(Object.entries(NUM).map(([k, c]) => [c, n[k]])) }, { onConflict: 'inventory_id' })
+    if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
+  }
+  const l = MODE === 'demo' ? (db.homeNumbers ||= []) : nums, i = l.findIndex(x => x.invId === invId)
+  if (i >= 0) l[i] = n; else l.push(n)
+  persist(); emit()
 }
 let homeDocs = [], docsReady = false
 const docRow = r => ({ id: r.id, invId: r.inventory_id, name: r.name, folder: r.folder || '', unit: r.unit || '', path: r.path, mime: r.mime || '', size: +r.size || 0, at: r.created_at })

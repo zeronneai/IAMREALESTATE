@@ -2,6 +2,7 @@
 // Tabs: payments board (drag and drop like the HighLevel pipelines), homes, this month, to pay / to collect, mortgages.
 import { t, getLang } from '../i18n.js'
 import * as S from '../store.js'
+import { numbersTable } from './numbers.js'
 import { esc, money, date, toast, modal, confirmBox, icon, liveSearch } from '../ui.js'
 import { portfolioView, financeView, payModal, oblModal, obTitle, pill, finDir, setFinDir, linkFor } from './portfolio.js'
 import { inventoryView } from './inventory.js'
@@ -14,7 +15,7 @@ const when = pay => {
   if (/stripe/i.test(pay.method) && pay.at) return new Date(pay.at).toLocaleString(es ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Denver' })
   return pay.paidOn ? date(pay.paidOn) : ''
 }
-const TABS = ['board', 'homes', 'month', 'money', 'mortgages']
+const TABS = ['board', 'homes', 'numbers', 'month', 'money', 'mortgages']
 const COLS = ['due', 'late', 'paid', 'payment_plan', 'eviction', 'vacant', 'closed']
 let finMode = 'board' // To pay / To collect: board (Due, Paid, Late, Closed) or the list
 const SIT_COLS = ['payment_plan', 'eviction', 'vacant']
@@ -65,6 +66,7 @@ export function carteraView(el, q = {}) {
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; carteraView(el) })
   const body = el.querySelector('[data-body]')
   if (tab === 'homes') return inventoryView(body)
+  if (tab === 'numbers') return numbersTable(body)
   if (tab === 'month') return portfolioView(body)
   if (tab === 'money') {
     body.addEventListener('finmode', e => { finMode = e.detail; carteraView(el) }, { once: true })
