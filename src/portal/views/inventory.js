@@ -1,4 +1,4 @@
-import { t } from '../i18n.js'
+import { t, getLang } from '../i18n.js'
 import * as S from '../store.js'
 import { esc, money, date, modal, toast, icon, photoUrl, liveSearch } from '../ui.js'
 import { CAT, invCat } from '../cats.js'
@@ -14,7 +14,8 @@ export const invMath = v => {
   const exit = v.soldPrice || v.listPrice || v.arv || 0
   const sellCost = exit * 0.07
   const profit = exit - sellCost - invested
-  return { months, holding, invested, exit, profit, roi: invested ? (profit / invested) * 100 : 0 }
+  // Without what they paid and a price to sell at, a profit would be made up.
+  return { known: v.purchasePrice > 0 && exit > 0, months, holding, invested, exit, profit, roi: invested ? (profit / invested) * 100 : 0 }
 }
 
 export function inventoryView(el) {
@@ -22,13 +23,14 @@ export function inventoryView(el) {
   // Sold homes are not theirs anymore: only under their own "Sold" filter, never in "All".
   const items = all.filter(v => filter ? v.status === filter : v.status !== 'sold')
   const active = all.filter(v => v.status !== 'sold')
-  const tot = active.reduce((a, v) => { const m = invMath(v); a.inv += m.invested; a.list += v.status !== 'rented' ? (v.listPrice || 0) : 0; a.profit += m.profit; a.rent += S.homeFacts(v).rent; return a }, { inv: 0, list: 0, profit: 0, rent: 0 })
+  const tot = active.reduce((a, v) => { const m = invMath(v); a.inv += v.purchasePrice > 0 ? m.invested : 0; a.list += v.status !== 'rented' ? (v.listPrice || 0) : 0; if (m.known) { a.profit += m.profit; a.base += m.invested; a.n++ }; a.rent += S.homeFacts(v).rent; return a }, { inv: 0, list: 0, profit: 0, rent: 0, base: 0, n: 0 })
+  const of = n => (getLang() === 'es' ? `${n} de ${active.length} casas con datos` : `${n} of ${active.length} homes with data`)
 
   el.innerHTML = `
   <div class="kpis fade-in" style="grid-template-columns:repeat(4,minmax(0,1fr))">
-    <div class="kpi"><div class="l">${esc(t('inv.invested'))}</div><div class="v">${money(tot.inv, true)}</div><div class="s">${active.length} ${esc(t('lists.items'))}</div></div>
+    <div class="kpi"><div class="l">${esc(t('inv.invested'))}</div><div class="v">${money(tot.inv, true)}</div><div class="s">${esc(of(active.filter(v => v.purchasePrice > 0).length))}</div></div>
     <div class="kpi"><div class="l">${esc(t('inv.listtot'))}</div><div class="v">${money(tot.list, true)}</div></div>
-    <div class="kpi hero"><div class="l">${esc(t('inv.profit'))}</div><div class="v">${money(tot.profit, true)}</div><div class="s">${esc(t('inv.roi'))} ${tot.inv ? Math.round((tot.profit / tot.inv) * 100) : 0}%</div></div>
+    <div class="kpi hero"><div class="l">${esc(t('inv.profit'))}</div><div class="v">${tot.n ? money(tot.profit, true) : 'n/a'}</div><div class="s">${tot.n ? `${esc(t('inv.roi'))} ${tot.base ? Math.round((tot.profit / tot.base) * 100) : 0}% · ` : ''}${esc(of(tot.n))}</div></div>
     <div class="kpi"><div class="l">${esc(t('inv.rent'))}</div><div class="v">${money(tot.rent)}</div><div class="s">${all.filter(v => v.status === 'rented').length} ${esc(t('is.rented').toLowerCase())}</div></div>
   </div>
   <div class="pub-banner fade-in"><span class="pub-dot"></span><div><b>${esc(t('pub.live_count'))}: ${all.filter(v => v.published && v.status !== 'sold').length}</b><small>${esc(t('pub.banner'))}</small></div><a class="btn sm" href="/#homes" target="_blank" rel="noopener">${esc(t('pub.see_site'))}</a></div>
@@ -49,13 +51,13 @@ export function inventoryView(el) {
       </button>
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h4>${esc(v.address)}</h4><select class="inv-move pill ${statCls[v.status]}" data-move="${esc(v.id)}" title="${esc(t('inv.move'))}">${STAT.map(s => `<option value="${s}" ${v.status === s ? 'selected' : ''}>${esc(t('is.' + s))}</option>`).join('')}</select></div>
       <div class="row"><span>${esc(t('inv.acquired'))}</span><b>${esc(date(v.acquiredOn))} · ${m.months} mo</b></div>
-      <div class="row"><span>${esc(t('inv.purchase'))}</span><b>${money(v.purchasePrice)}</b></div>
+      <div class="row"><span>${esc(t('inv.purchase'))}</span><b>${v.purchasePrice > 0 ? money(v.purchasePrice) : 'n/a'}</b></div>
       <div><div class="row"><span>${esc(t('inv.rehab'))} <button class="linkish" data-rehab="${esc(v.id)}">🔨 ${esc(t('rh.open'))}</button></span><b>${money(v.rehabActual)} / ${money(v.rehabBudget)}</b></div><div class="prog ${over ? 'over' : ''}" style="margin-top:6px"><i style="width:${Math.min(100, ((v.rehabActual || 0) / Math.max(1, v.rehabBudget || 1)) * 100)}%"></i></div></div>
       ${v.soldPrice || v.listPrice ? `<div class="row"><span>${esc(t(v.soldPrice ? 'inv.sold' : 'inv.list'))}</span><b>${money(v.soldPrice || v.listPrice)}</b></div>` : ''}
       ${(() => { const f = S.homeFacts(v); return `${f.rent ? `<div class="row"><span>${esc(t('inv.tenant'))}</span><b>${esc(f.tenant || 'n/a')} · ${money(f.rent)}/mo</b></div>` : ''}
       ${f.mortgagePay || f.balance ? `<div class="row"><span>${esc(t('hf.mortgage'))}${f.lender ? ' · ' + esc(f.lender) : ''}</span><b>${f.mortgagePay ? money(f.mortgagePay) + '/mo' : ''}${f.balance ? ' · ' + esc(t('hf.bal')) + ' ' + money(f.balance) : ''}</b></div>` : ''}
       ${f.rent || f.costs ? `<div class="row"><span>${esc(t('hf.cashflow'))}</span><b style="color:${f.cashflow >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(f.cashflow)}/mo</b></div>` : ''}` })()}
-      <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span><b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b></div>
+      <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><span>${esc(t('inv.profit'))} · ${esc(t('inv.roi'))}</span>${m.known ? `<b style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(m.profit)} · ${Math.round(m.roi)}%</b>` : `<b class="muted">${esc(getLang() === 'es' ? 'Falta precio de compra' : 'Needs purchase price')}</b>`}</div>
       <a class="btn sm gold" href="#/home?id=${esc(v.id)}" data-hm>${(n => n > 1 ? `${n} ${esc(t('un.units'))} · ` : '')(S.homeUnits(v.id).length)}${esc(t('hm.open'))}</a>
     </article>`
   }).join('')}</div>`
