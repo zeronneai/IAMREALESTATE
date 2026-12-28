@@ -229,7 +229,7 @@ export async function addTask(id, title, due) {
   const p = parcel(id); if (!p) return
   const tk = { id: uid('t'), title, due: due || null, done: false }
   p.tasks = [...(p.tasks || []), tk]
-  if (sb) { const { data } = await sb.from('tasks').insert({ parcel_id: id, title, due_on: due || null }).select('id').single(); if (data) tk.id = data.id }
+  if (sb) { const { data, error } = await sb.from('tasks').insert({ parcel_id: id, title, due_on: due || null }).select('id').single(); if (error) { p.tasks = p.tasks.filter(x => x !== tk); throw new Error(t('team.e_error') + ' (' + error.message + ')') } tk.id = data.id }
   persist(); emit()
 }
 export async function toggleTask(id, taskId) {
@@ -338,8 +338,9 @@ export async function saveInventory(item) {
   if (i >= 0) db.inventory[i] = item; else db.inventory.unshift(item)
   if (sb) {
     const row = { address: item.address, zip: item.zip, status: item.status, acquired_on: item.acquiredOn || null, purchase_price: item.purchasePrice, rehab_budget: item.rehabBudget, rehab_actual: item.rehabActual, arv: item.arv, list_price: item.listPrice || null, sold_price: item.soldPrice || null, sold_on: item.soldOn || null, tenant_name: item.tenant || null, monthly_rent: item.rent || null, holding_cost_month: item.holdingMonth || null, notes: item.notes || null, ...(item.listing ? { listing: item.listing } : {}), ...(isUuid(item.parcelId) ? { parcel_id: item.parcelId } : {}) }
-    if (isUuid(item.id)) await sb.from('inventory').update(row).eq('id', item.id)
-    else { const { data } = await sb.from('inventory').insert(row).select('id').single(); if (data) item.id = data.id }
+    const { data, error } = isUuid(item.id) ? await sb.from('inventory').update(row).eq('id', item.id) : await sb.from('inventory').insert(row).select('id').single()
+    if (error) { if (before) db.inventory[i] = before; else db.inventory = db.inventory.filter(x => x !== item); emit(); throw new Error(t('team.e_error') + ' (' + error.message + ')') }
+    if (data) item.id = data.id
   }
   persist(); emit()
   // The other way: rent or tenant changed on the home card updates its rent in Cartera (same numbers everywhere).
@@ -654,7 +655,7 @@ const parcelRow = p => ({ address: p.address, city: p.city, state: p.state, zip:
 async function sbUpdateParcel(p, patch) {
   const row = parcelRow(p)
   const keep = Object.fromEntries(Object.entries(row).filter(([k]) => ['status', 'notes', 'tags', 'score', 'score_breakdown', ...Object.keys(patch).map(snake)].includes(k)))
-  await sb.from('parcels').update(keep).eq('id', p.id)
+  const { error } = await sb.from('parcels').update(keep).eq('id', p.id); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
 }
 const snake = s => s.replace(/[A-Z]/g, m => '_' + m.toLowerCase())
 async function sbUpsertParcel(p) {
@@ -923,6 +924,12 @@ export async function markCallReviewed(id) {
   const c = voiceCalls().find(x => x.id === id); if (!c) return
   c.reviewed = true
   if (sb && isUuid(id)) await sb.from('voice_calls').update({ reviewed: true }).eq('id', id)
+  persist(); emit()
+}
+
+export async function unreviewCalls(ids) {
+  for (const c of voiceCalls()) if (ids.includes(c.id)) c.reviewed = false
+  const real = ids.filter(isUuid); if (sb && real.length) await sb.from('voice_calls').update({ reviewed: false }).in('id', real)
   persist(); emit()
 }
 
@@ -1503,13 +1510,22 @@ export function personByPeer(peer) {
   const k = String(peer).includes('@') ? String(peer).toLowerCase() : last10(peer)
   return people().find(p => (k.includes('@') ? p.email === k : k.length === 10 && last10(p.phone) === k)) || null
 }
+// Find contacts by name, phone or email without downloading the whole list.
+export async function searchPeople(q, max = 12) {
+  const s = String(q || '').trim(), d = s.replace(/\D/g, '')
+  if (MODE === 'demo' || !sb || pplLoaded) { const w = s.toLowerCase().split(/\s+/).filter(Boolean); return people().filter(p => (d.length >= 7 && String(p.phone).replace(/\D/g, '').includes(d.slice(-10))) || (w.length && w.every(x => `${p.name} ${p.email} ${p.business}`.toLowerCase().includes(x)))).slice(0, max) }
+  const safe = s.replace(/[^\p{L}\p{N}@._ -]/gu, ' ').trim(); if (safe.length < 2) return []
+  let r = sb.from('people').select('*').limit(max)
+  r = d.length >= 7 && !/[a-z]/i.test(s) ? r.ilike('phone', `%${d.slice(-10)}%`) : s.includes('@') ? r.ilike('email', `%${safe}%`) : safe.split(/\s+/).reduce((x, w) => x.ilike('name', `%${w}%`), r)
+  const { data } = await r; return (data || []).map(personRow)
+}
 export async function savePerson(p) {
-  if (MODE === 'demo' || !sb) { const l = demoPeople(); const ex = l.find(x => x.id === p.id); if (ex) Object.assign(ex, p); else l.unshift({ ...p, id: uid('per'), createdAt: new Date().toISOString() }); persist(); emit(); return }
+  if (MODE === 'demo' || !sb) { const l = demoPeople(); const ex = l.find(x => x.id === p.id); if (ex) Object.assign(ex, p); else l.unshift({ ...p, id: uid('per'), createdAt: new Date().toISOString() }); persist(); emit(); return ex ? ex.id : l[0].id }
   const row = personDb(p)
   const q = isUuid(p.id) ? sb.from('people').update(row).eq('id', p.id).select('*').single() : sb.from('people').insert(row).select('*').single()
   const { data, error } = await q
   if (error) throw new Error(/relation|schema cache|column/i.test(error.message) ? t('ppl.e_sql') + ' (' + error.message + ')' : error.message)
-  const v = personRow(data), i = ppl.findIndex(x => x.id === v.id); if (i >= 0) ppl[i] = v; else ppl.unshift(v); emit()
+  const v = personRow(data), i = ppl.findIndex(x => x.id === v.id); if (i >= 0) ppl[i] = v; else ppl.unshift(v); emit(); return v.id
 }
 export async function deletePerson(id) {
   if (MODE === 'demo' || !sb) { db.people = demoPeople().filter(x => x.id !== id); persist(); emit(); return }

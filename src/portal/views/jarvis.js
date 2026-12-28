@@ -157,7 +157,7 @@ export function jarvisView(el) {
       <div class="jv-msgs" data-msgs>${chat?.msgs.length ? chat.msgs.map((m, i) => `<div class="jv-bub ${m.role}">${m.role === 'assistant' ? md(m.content) + doneHtml(m, i) + (canSpeak ? `<button class="jv-say" data-say="${i}">▶ ${esc(t('jv.speak'))}</button>` : '') : esc(m.content).replace(/\n/g, '<br>')}</div>`).join('') : `
         <div class="jv-hello"><div class="jv-orb">J</div><h3>${esc(t('jv.hello'))}</h3><p class="muted">${esc(t('jv.hello_sub'))}</p>
         <div class="jv-sugg">${SUGGEST[lang === 'es' ? 'es' : 'en'].map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`}
-        ${busy ? `<div class="jv-bub assistant jv-typing"><i></i><i></i><i></i></div>` : ''}</div>
+        ${busy ? `<div class="jv-bub assistant jv-typing"><i></i><i></i><i></i><span data-step>${esc(step)}</span></div>` : ''}</div>
       <form class="jv-comp" data-f><textarea data-in rows="2" placeholder="${esc(t('jv.ph'))}" ${busy ? 'disabled' : ''}>${esc(draft)}</textarea><button type="button" class="btn ghost jv-mic ${listening ? 'on' : ''}" data-mic title="${esc(t(listening ? 'jv.listening' : 'jv.mic'))}" ${busy ? 'disabled' : ''}>${MIC}</button><button class="btn gold" ${busy ? 'disabled' : ''}>${esc(t('jv.send'))}</button></form>
     </section></div>`
   const box = el.querySelector('[data-msgs]'); box.scrollTop = box.scrollHeight
@@ -183,7 +183,14 @@ export function jarvisView(el) {
 const T = (en, es) => (getLang() === 'es' ? es : en)
 const doneHtml = (m, i) => (m.done || []).map((d, k) => { const b = (n, x, c = '') => `<button class="btn sm ${c}" data-dx="${i}|${k}|${n}">${esc(x)}</button>`
   if (d.pays) return payList(d, i, k)
-  return `<div class="jv-do ${d.ok ? 'ok' : ''} ${d.undone ? 'off' : ''}"><span>${d.ok && !d.undone ? '✓ ' : ''}${esc(d.text)}${d.undone ? ` (${esc(T('undone', 'deshecho'))})` : ''}</span>${d.undo && !d.undone ? b('undo', T('Undo', 'Deshacer')) : ''}${(d.pick || []).map((p, j) => b('p' + j, p.name)).join('')}${d.appt ? b('appt', T('Open the appointment', 'Abrir la cita'), 'gold') : ''}${d.go || d.home || d.sheet ? b('go', T('Open', 'Abrir')) : ''}</div>` }).join('')
+  if (d.act) return `<div class="jv-card ${d.danger ? 'bad' : ''}"><b>${esc(d.text)}</b>${(d.lines || []).map(x => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}<div>${b('no', T('Cancel', 'Cancelar'), 'ghost')}${b('yes', d.btn, d.danger ? 'danger' : 'gold')}</div></div>`
+  return `<div class="jv-do ${d.ok ? 'ok' : ''} ${d.undone ? 'off' : ''}"><span>${d.ok && !d.undone ? '✓ ' : ''}${esc(d.text)}${d.undone ? ` (${esc(T('undone', 'deshecho'))})` : ''}</span>${d.undo && !d.undone ? b('undo', T('Undo', 'Deshacer')) : ''}${d.go || d.home || d.sheet ? b('go', T('Open', 'Abrir')) : ''}</div>` }).join('')
+// "Undo the last one" said in the chat: newest first.
+async function undoLast(chat, steps) {
+  const out = []
+  for (const m of [...chat.msgs].reverse()) for (const d of [...(m.done || [])].reverse()) { if (out.length >= steps) break; if (d.undo && !d.undone) { await DO.undo(d.undo); d.undone = true; out.push(d.text) } }
+  return out.length ? 'undone: ' + out.join(' | ') : ''
+}
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const payList = (d, i, k) => `<form class="jv-pays" data-pays="${i}|${k}"><div class="hd"><b>${esc(d.text)}</b>${d.pays.length > 1 ? `<button type="button" class="linkish" data-allp>${esc(T('All / none', 'Todos / ninguno'))}</button>` : ''}</div>
   <div class="ls">${d.pays.map(p => `<label><input type="checkbox" value="${esc(p.ob)}" data-am="${d.amount && !d.many ? d.amount : p.left}" ${d.many ? '' : 'checked'}><span><b>${esc(p.name)}</b><small>${esc((p.dir === 'in' ? T('Received', 'Recibido') : T('Paid', 'Pagado')) + ' · ' + p.sub)}</small></span><em>${DO.money(d.amount && !d.many ? d.amount : p.left)}</em></label>`).join('')}</div>
@@ -197,14 +204,18 @@ function bindDone(el, chat) {
     f.onsubmit = async e => { e.preventDefault(); go.disabled = true; try { chat.msgs[+i].done[+k] = await DO.savePays(d, bs.filter(b => b.checked).map(b => b.value), f.on.value); save(st); jarvisView(el) } catch (err) { toast(err.message); sum() } }
   })
   el.querySelectorAll('[data-dx]').forEach(b => b.onclick = async () => {
-    const [i, k, n] = b.dataset.dx.split('|'), m = chat.msgs[+i], d = m.done[+k]; b.disabled = true
-    if (n === 'undo') { try { await DO.undo(d.undo); d.undone = true } catch (e) { toast(e.message) } }
-    else if (n[0] === 'p') m.done[+k] = await DO.run(d.act, d.pick[+n.slice(1)].id)
-    else if (n === 'appt') { const { apptModal } = await import('./calendar.js'); b.disabled = false; const s = new Date(d.appt.start); return apptModal(null, () => {}, isNaN(s) ? (({ start, ...x }) => x)(d.appt) : { ...d.appt, start: s.toISOString() }) }
-    else { b.disabled = false; if (d.sheet) return (await import('../../portal2/core.js')).propSheet(d.sheet); location.hash = d.home ? '#/home?id=' + d.home : '#/' + d.go; return }
+    const [i, k, n] = b.dataset.dx.split('|'), m = chat.msgs[+i], d = m.done[+k]
+    if (n === 'go') { if (d.sheet) return (await import('../../portal2/core.js')).propSheet(d.sheet); location.hash = d.home ? '#/home?id=' + d.home : '#/' + d.go; return }
+    b.disabled = true
+    try {
+      if (n === 'undo') { await DO.undo(d.undo); d.undone = true }
+      else if (n === 'no') m.done[+k] = { text: d.text + ' ' + T('(canceled)', '(cancelado)') }
+      else m.done[+k] = await DO.confirm(d.act)
+    } catch (e) { toast(e.message) }
     save(st); jarvisView(el)
   })
 }
+let step = ''
 
 async function ask(el, q) {
   if (busy) return
@@ -214,18 +225,26 @@ async function ask(el, q) {
   chat.msgs.push({ role: 'user', content: q }); chat.at = new Date().toISOString(); save(st)
   busy = true; jarvisView(el)
   try {
-    let reply, acts = []
-    if (S.MODE === 'demo') { await new Promise(r => setTimeout(r, 900)); acts = DO.demoActions(q); reply = acts.length ? T('On it.', 'Va.') : t('jv.demo') }
+    let reply = '', done = []
+    if (S.MODE === 'demo') { await new Promise(r => setTimeout(r, 900)); done = await DO.demo(q); reply = done.length ? T('On it.', 'Va.') : t('jv.demo') }
     else {
-      const r = await fetch('/api/jarvis', { method: 'POST', headers: { 'Content-Type': 'application/json', ...S.authHeader() }, body: JSON.stringify({ messages: chat.msgs.map(m => ({ role: m.role, content: m.content + (m.done ? '\n[Portal: ' + m.done.map(d => d.text + (d.undone ? ' (undone)' : '')).join(' | ') + ']' : '') })), can: S.role() !== 'viewer', context: st.ctx ? snapshot() : '', lang: getLang() }) })
-      const j = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(t('jv.e_' + (j.code || 'llm_failed')) !== 'jv.e_' + (j.code || 'llm_failed') ? t('jv.e_' + j.code) : t('jv.e_llm_failed'))
-      reply = j.reply; acts = j.actions || []
+      // Jarvis asks for data or changes, the portal does it with this person's session and answers back, until it is done.
+      const msgs = chat.msgs.slice(-24).map(m => ({ role: m.role, content: m.content + (m.done ? '\n[Portal: ' + m.done.map(d => d.text + (d.undone ? ' (undone)' : d.act || d.pays ? ' (waiting for confirmation)' : d.ok ? ' (done)' : '')).join(' | ') + ']' : '') })), context = st.ctx ? snapshot() : ''
+      for (let k = 0; k < 14; k++) {
+        const r = await fetch('/api/jarvis', { method: 'POST', headers: { 'Content-Type': 'application/json', ...S.authHeader() }, body: JSON.stringify({ messages: msgs, can: true, context, lang: getLang() }) })
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok) { if (done.length) { reply = T('I could not finish. This is what was done:', 'No pude terminar. Esto sí quedó:'); break } throw new Error(t('jv.e_' + (j.code || 'llm_failed')) !== 'jv.e_' + (j.code || 'llm_failed') ? t('jv.e_' + j.code) : t('jv.e_llm_failed')) }
+        reply = (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('\n').trim()
+        const uses = (j.content || []).filter(x => x.type === 'tool_use'); if (j.stop !== 'tool_use' || !uses.length) break
+        msgs.push({ role: 'assistant', content: j.content }); const back = []
+        for (const u of uses) { step = DO.stepName(u.name); const s = el.querySelector('[data-step]'); if (s) s.textContent = step; const x = await DO.tool(u.name, u.input, { undoLast: n => undoLast(chat, n) }); if (x.card) done.push(x.card); if (x.fail) toast(x.fail); back.push({ type: 'tool_result', tool_use_id: u.id, content: x.result }) }
+        msgs.push({ role: 'user', content: back })
+      }
+      step = ''
     }
-    const done = []; for (const a of acts) done.push(await DO.run(a))
     chat.msgs.push({ role: 'assistant', content: reply || T('Done.', 'Listo.'), ...(done.length ? { done } : {}) })
     if (st.voice || spokeLast) speak(reply)
-  } catch (e) { toast(e.message); chat.msgs.pop(); draft = q; if (!chat.msgs.length) { st.chats = st.chats.filter(c => c.id !== chat.id); st.cur = null } }
+  } catch (e) { step = ''; toast(e.message); chat.msgs.pop(); draft = q; if (!chat.msgs.length) { st.chats = st.chats.filter(c => c.id !== chat.id); st.cur = null } }
   busy = false; spokeLast = false; save(st)
   if (document.body.contains(el)) { jarvisView(el); if (el.closest('.cw')) el.querySelector('[data-in]')?.focus() }
 }
