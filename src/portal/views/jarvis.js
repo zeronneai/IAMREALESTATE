@@ -182,8 +182,20 @@ export function jarvisView(el) {
 // What Jarvis did, with Undo, or the buttons to finish it.
 const T = (en, es) => (getLang() === 'es' ? es : en)
 const doneHtml = (m, i) => (m.done || []).map((d, k) => { const b = (n, x, c = '') => `<button class="btn sm ${c}" data-dx="${i}|${k}|${n}">${esc(x)}</button>`
+  if (d.pays) return payList(d, i, k)
   return `<div class="jv-do ${d.ok ? 'ok' : ''} ${d.undone ? 'off' : ''}"><span>${d.ok && !d.undone ? '✓ ' : ''}${esc(d.text)}${d.undone ? ` (${esc(T('undone', 'deshecho'))})` : ''}</span>${d.undo && !d.undone ? b('undo', T('Undo', 'Deshacer')) : ''}${(d.pick || []).map((p, j) => b('p' + j, p.name)).join('')}${d.appt ? b('appt', T('Open the appointment', 'Abrir la cita'), 'gold') : ''}${d.go || d.home || d.sheet ? b('go', T('Open', 'Abrir')) : ''}</div>` }).join('')
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const payList = (d, i, k) => `<form class="jv-pays" data-pays="${i}|${k}"><div class="hd"><b>${esc(d.text)}</b>${d.pays.length > 1 ? `<button type="button" class="linkish" data-allp>${esc(T('All / none', 'Todos / ninguno'))}</button>` : ''}</div>
+  <div class="ls">${d.pays.map(p => `<label><input type="checkbox" value="${esc(p.ob)}" data-am="${d.amount && !d.many ? d.amount : p.left}" ${d.many ? '' : 'checked'}><span><b>${esc(p.name)}</b><small>${esc((p.dir === 'in' ? T('Received', 'Recibido') : T('Paid', 'Pagado')) + ' · ' + p.sub)}</small></span><em>${DO.money(d.amount && !d.many ? d.amount : p.left)}</em></label>`).join('')}</div>
+  <div class="ft"><label>${esc(T('Date', 'Fecha'))} <input type="date" name="on" value="${esc(d.on || today())}" required></label><button class="btn gold"></button></div></form>`
 function bindDone(el, chat) {
+  el.querySelectorAll('[data-pays]').forEach(f => {
+    const [i, k] = f.dataset.pays.split('|'), d = chat.msgs[+i].done[+k], bs = [...f.querySelectorAll('.ls input')], go = f.querySelector('.ft .btn')
+    const sum = () => { const on = bs.filter(b => b.checked), one = d.many && on.length === 1; go.disabled = !on.length || (d.many && on.length !== 1); go.textContent = d.many && on.length !== 1 ? T('Choose one', 'Escoge uno') : `${T('Mark', 'Marcar')} ${on.length} · ${DO.money(one ? d.amount : on.reduce((a, b) => a + +b.dataset.am, 0))}` }
+    bs.forEach(b => { b.onchange = sum }); sum()
+    f.querySelector('[data-allp]')?.addEventListener('click', () => { const v = !bs.every(b => b.checked); bs.forEach(b => { b.checked = v }); sum() })
+    f.onsubmit = async e => { e.preventDefault(); go.disabled = true; try { chat.msgs[+i].done[+k] = await DO.savePays(d, bs.filter(b => b.checked).map(b => b.value), f.on.value); save(st); jarvisView(el) } catch (err) { toast(err.message); sum() } }
+  })
   el.querySelectorAll('[data-dx]').forEach(b => b.onclick = async () => {
     const [i, k, n] = b.dataset.dx.split('|'), m = chat.msgs[+i], d = m.done[+k]; b.disabled = true
     if (n === 'undo') { try { await DO.undo(d.undo); d.undone = true } catch (e) { toast(e.message) } }

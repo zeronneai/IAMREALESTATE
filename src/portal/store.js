@@ -1241,6 +1241,31 @@ export async function recordPayment(it, f) {
   if (error) throw new Error(/relation|schema cache/i.test(error.message) ? t('pf.e_sql') : t('team.e_error'))
   await loadFinance()
 }
+// Several payments at once (Jarvis: "mark the December mortgages as paid"). rows: [{ it, now }]; what was there before comes back for Undo.
+export async function recordPayments(rows, { on, method = '' } = {}) {
+  const day = on || today(), back = []
+  const list = rows.map(({ it, now }) => {
+    const p = it.pay, before = p ? +p.paid || 0 : 0, paid = cents(before + now), line = (a, d, m) => `+$${(+a).toFixed(2)} ${d}${m ? ' ' + String(m).replace(/·/g, '-') : ''}`
+    back.push({ ob: it.ob.id, period: it.period, prev: p ? { ...p } : null })
+    const notes = p ? [p.notes, !/\+\$[\d,.]+ \d{4}-/.test(p.notes || '') && p.paidOn && before ? line(before, p.paidOn, p.method) : '', line(now, day, method)].filter(Boolean).join(' · ') : ''
+    return { oblId: it.ob.id, period: it.period, dueDate: it.due, amountDue: it.amount, paid, lateFee: p?.lateFee || 0, paidOn: day, method, reference: p?.reference || '', status: paid + 0.01 >= it.amount ? 'paid' : 'partial', notes }
+  })
+  await putPayments(list); return back
+}
+async function putPayments(list) {
+  if (!list.length) return
+  if (MODE === 'demo' || !sb) { const l = demoFin().payments; for (const v of list) { const ex = l.find(x => x.oblId === v.oblId && x.period === v.period); ex ? Object.assign(ex, v) : l.push({ ...v, id: uid('pay') }) } persist(); emit(); return }
+  const { error } = await sb.from('payments').upsert(list.map(v => ({ obligation_id: v.oblId, period: v.period, due_date: v.dueDate, amount_due: v.amountDue, amount_paid: v.paid, late_fee: v.lateFee || 0, paid_on: v.paidOn || null, method: v.method || null, reference: v.reference || null, status: v.status, notes: v.notes || null })), { onConflict: 'obligation_id,period' })
+  if (error) throw new Error(t('team.e_error'))
+  await loadFinance()
+}
+export async function undoPayments(back) {
+  const gone = back.filter(b => !b.prev)
+  if (MODE === 'demo' || !sb) { const f = demoFin(); f.payments = f.payments.filter(x => !gone.some(g => g.ob === x.oblId && g.period === x.period)); persist(); emit() }
+  else for (const per of new Set(gone.map(g => g.period))) { const { error } = await sb.from('payments').delete().eq('period', per).in('obligation_id', gone.filter(g => g.period === per).map(g => g.ob)); if (error) throw new Error(t('team.e_error')) }
+  await putPayments(back.filter(b => b.prev).map(b => b.prev))
+  if (sb && MODE !== 'demo') await loadFinance()
+}
 // Private pay link for something a tenant or buyer pays (rent, wrap, loan): /pay/?t=<token>, paid on Stripe.
 export async function payLink(ob) {
   let tok = ob.payToken
