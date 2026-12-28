@@ -1143,6 +1143,7 @@ export async function loadFinance() {
   const d = await sb.from('home_docs').select('*').order('created_at', { ascending: false })
   const nb = await sb.from('home_numbers').select('*')
   numsReady = !nb.error; nums = nb.error ? [] : (nb.data || []).map(numRow)
+  loadInboxDocs().catch(() => {})
   docsReady = !d.error; homeDocs = d.error ? [] : (d.data || []).map(docRow)
   emit()
 }
@@ -1438,6 +1439,53 @@ export async function updateDoc(id, { name, folder }) {
   const v = { name: name.trim().slice(0, 200) || d.name, folder: folder.trim().slice(0, 80) }
   if (MODE !== 'demo' && sb) { const { error } = await sb.from('home_docs').update(v).eq('id', id); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')') }
   Object.assign(d, v); emit()
+}
+// ---------- documents waiting for someone to check what Jarvis read (uploaded here or sent by email)
+let inboxRows = [], inboxReady = false
+const inboxRow = r => ({ id: r.id, source: r.source, from: r.from_email || '', subject: r.subject || '', name: r.name, path: r.path, mime: r.mime || '', size: +r.size || 0, status: r.status, data: r.data, result: r.result, error: r.error || '', at: r.created_at })
+export const inboxDocs = () => (MODE === 'demo' ? (db.docInbox ||= []) : inboxRows)
+export const inboxDoc = id => inboxDocs().find(d => d.id === id) || null
+export async function loadInboxDocs() {
+  if (MODE === 'demo' || !sb) return
+  const { data, error } = await sb.from('doc_inbox').select('*').order('created_at', { ascending: false }).limit(200)
+  const was = JSON.stringify(inboxRows.map(d => [d.id, d.status])); inboxReady = !error; if (!error) inboxRows = (data || []).map(inboxRow)
+  if (JSON.stringify(inboxRows.map(d => [d.id, d.status])) !== was) emit()
+}
+const setInbox = row => { const v = inboxRow(row), i = inboxRows.findIndex(d => d.id === v.id); if (i >= 0) inboxRows[i] = v; else inboxRows.unshift(v); emit(); return v }
+export async function patchInboxDoc(id, v) {
+  if (MODE === 'demo' || !sb) { Object.assign(inboxDoc(id) || {}, v); persist(); emit(); return }
+  const { data, error } = await sb.from('doc_inbox').update(v).eq('id', id).select('*').single(); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')'); setInbox(data)
+}
+export async function uploadInboxDoc(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase(), mime = DOC_TYPES[ext]
+  if (!mime || ext === 'doc') throw new Error(t('dx.e_type'))
+  if (file.size > 25 * 1024 * 1024) throw new Error(t('hm.e_size'))
+  if (MODE === 'demo' || !sb) { const d = { id: uid('dx'), source: 'upload', from: '', subject: '', name: file.name, path: '', mime, size: file.size, status: 'new', data: null, result: null, error: '', at: new Date().toISOString() }; inboxDocs().unshift(d); persist(); emit(); return d }
+  if (!inboxReady) await loadInboxDocs(); if (!inboxReady) throw new Error(t('hm.e_sql'))
+  const path = `${myOrgId || 'org'}/inbox/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const up = await sb.storage.from('home-docs').upload(path, file, { contentType: mime, upsert: false }); if (up.error) throw new Error(t('hm.e_upload') + ' (' + up.error.message + ')')
+  const { data, error } = await sb.from('doc_inbox').insert({ source: 'upload', name: file.name.slice(0, 200), path, mime, size: file.size }).select('*').single()
+  if (error) { await sb.storage.from('home-docs').remove([path]).catch(() => {}); throw new Error(t('hm.e_upload') + ' (' + error.message + ')') }
+  return setInbox(data)
+}
+export async function readInboxDoc(id) {
+  const d = inboxDoc(id); if (!d) return null
+  if (MODE === 'demo') { d.status = 'reading'; emit(); await new Promise(r => setTimeout(r, 1200)); Object.assign(d, { status: 'ready', data: (await import('./docdemo.js')).sample(d.name, inventory()) }); persist(); emit(); return d }
+  d.status = 'reading'; emit()
+  const r = await fetch('/api/read-doc', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ id }) }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {}
+  if (j.row) return setInbox(j.row)
+  const e = inboxDoc(id); if (e) { e.status = 'failed'; e.error = j.code || 'llm_failed'; emit() } return e
+}
+// The file goes to the documents of its home. The same file is used, nothing is copied.
+export async function fileInboxDoc(id, invId, { name, folder = '', unit = '' }) {
+  const d = inboxDoc(id); if (!d || (!d.path && MODE !== 'demo')) return null
+  if (MODE === 'demo' || !sb) { const x = { id: uid('doc'), invId, name, folder, unit, path: d.path, mime: d.mime, size: d.size, at: new Date().toISOString(), url: d.url }; docs().unshift(x); persist(); emit(); return x.id }
+  const { data, error } = await sb.from('home_docs').insert({ inventory_id: invId, name, folder, ...(unit ? { unit } : {}), path: d.path, mime: d.mime, size: d.size }).select('*').single(); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')')
+  homeDocs.unshift(docRow(data)); emit(); return data.id
+}
+export async function unfileDoc(id) {
+  if (MODE !== 'demo' && sb) { const { error } = await sb.from('home_docs').delete().eq('id', id); if (error) throw new Error(t('team.e_error') + ' (' + error.message + ')'); homeDocs = homeDocs.filter(x => x.id !== id) } else db.homeDocs = docs().filter(x => x.id !== id)
+  persist(); emit()
 }
 export async function removeDoc(id) {
   const d = docs().find(x => x.id === id); if (!d) return

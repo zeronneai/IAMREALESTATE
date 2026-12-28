@@ -63,6 +63,12 @@
     },
     "api/cron/collect.js": {
       "maxDuration": 120
+    },
+    "api/read-doc.js": {
+      "maxDuration": 180
+    },
+    "api/outreach/email-in.js": {
+      "maxDuration": 300
     }
   },
   "crons": [

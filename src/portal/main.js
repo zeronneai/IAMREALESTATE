@@ -29,11 +29,13 @@ import { settingsView } from './views/settings.js'
 import { listenCounty, autoTraceForeclosures } from './countyfc.js'
 import { routeView } from './views/route.js'
 import { callsView } from './views/calls.js'
+import { docsView, waiting } from './docread.js'
 import { command, dealsPage } from './views/command.js'
 
 const ROUTES = {
   dashboard: { icon: 'dashboard', render: el => command(el) },
   deals: { icon: 'lists', render: (el, q) => dealsPage(el, q), still: true },
+  docs: { icon: 'upload', render: el => docsView(el), still: true, count: () => waiting().length || '' },
   overview: { icon: 'map', render: el => dashboard(el) },
   // Foreclosures now live inside Properties (first section); old links land there.
   foreclosures: { icon: 'foreclosures', hide: true, render: (el, q) => { const u = new URLSearchParams(q); u.set('sec', 'fc'); location.replace('#/properties?' + u) } },
@@ -62,7 +64,7 @@ const ROUTES = {
 const app = document.getElementById('app')
 
 // The finance role (pays bills, records rent) only sees money screens.
-const FINANCE_ONLY = ['cartera', 'home', 'portfolio', 'finance', 'inventory', 'mortgages', 'settings']
+const FINANCE_ONLY = ['docs', 'cartera', 'home', 'portfolio', 'finance', 'inventory', 'mortgages', 'settings']
 const allowed = k => S.role() !== 'finance' || FINANCE_ONLY.includes(k)
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '')

@@ -2,6 +2,7 @@
 import { computeAlerts, alertsText } from '../alerts.js'
 import { t, getLang } from '../i18n.js'
 import * as DO from '../jarvisdo.js'
+import * as DX from '../docread.js'
 import * as S from '../store.js'
 import { esc, toast, icon } from '../ui.js'
 
@@ -158,7 +159,7 @@ export function jarvisView(el) {
         <div class="jv-hello"><div class="jv-orb">J</div><h3>${esc(t('jv.hello'))}</h3><p class="muted">${esc(t('jv.hello_sub'))}</p>
         <div class="jv-sugg">${SUGGEST[lang === 'es' ? 'es' : 'en'].map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`}
         ${busy ? `<div class="jv-bub assistant jv-typing"><i></i><i></i><i></i><span data-step>${esc(step)}</span></div>` : ''}</div>
-      <form class="jv-comp" data-f><textarea data-in rows="2" placeholder="${esc(t('jv.ph'))}" ${busy ? 'disabled' : ''}>${esc(draft)}</textarea><button type="button" class="btn ghost jv-mic ${listening ? 'on' : ''}" data-mic title="${esc(t(listening ? 'jv.listening' : 'jv.mic'))}" ${busy ? 'disabled' : ''}>${MIC}</button><button class="btn gold" ${busy ? 'disabled' : ''}>${esc(t('jv.send'))}</button></form>
+      <form class="jv-comp" data-f><label class="btn ghost jv-mic jv-clip" title="${esc(T('Add a document or photo', 'Agregar documento o foto'))}"><input type="file" multiple accept="${DX.ACCEPT}" data-files aria-label="${esc(T('Add a document or photo', 'Agregar documento o foto'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.500l-8.500 8.500a5 5 0 0 1-7-7l8.500-8.500a3.400 3.400 0 0 1 4.800 4.800l-8.500 8.500a1.700 1.700 0 0 1-2.400-2.400l7.700-7.700"/></svg></label><textarea data-in rows="2" placeholder="${esc(t('jv.ph'))}" ${busy ? 'disabled' : ''}>${esc(draft)}</textarea><button type="button" class="btn ghost jv-mic ${listening ? 'on' : ''}" data-mic title="${esc(t(listening ? 'jv.listening' : 'jv.mic'))}" ${busy ? 'disabled' : ''}>${MIC}</button><button class="btn gold" ${busy ? 'disabled' : ''}>${esc(t('jv.send'))}</button></form>
     </section></div>`
   const box = el.querySelector('[data-msgs]'); box.scrollTop = box.scrollHeight
   el.querySelector('[data-new]').onclick = () => { st.cur = null; save(st); jarvisView(el); el.querySelector('[data-in]')?.focus() }
@@ -169,6 +170,8 @@ export function jarvisView(el) {
   el.querySelector('[data-voice]')?.addEventListener('change', e => { st.voice = e.target.checked; save(st); if (!st.voice) stopTalk() })
   const vsel = el.querySelector('[data-vsel]')
   if (vsel) { paintVoices(el); loadVoices(el); vsel.onchange = () => { st.voiceId = vsel.value; save(st); speak(t('jv.v_sample')) } }
+  el.querySelector('[data-files]').onchange = e => files(el, [...e.target.files]); DX.drop(el, f => files(el, [...f]))
+  if (queuedFiles) { const q = queuedFiles; queuedFiles = null; setTimeout(() => files(el, q), 0) }
   el.querySelector('[data-mic]').onclick = () => toggleMic(el)
   el.querySelector('[data-callme]').onclick = e => { e.currentTarget.disabled = true; import('../calls.js').then(m => m.callMe('They pressed "Call me" in Jarvis to talk about what is pending.')) }
   bindDone(el, chat)
@@ -183,12 +186,13 @@ export function jarvisView(el) {
 const T = (en, es) => (getLang() === 'es' ? es : en)
 const doneHtml = (m, i) => (m.done || []).map((d, k) => { const b = (n, x, c = '') => `<button class="btn sm ${c}" data-dx="${i}|${k}|${n}">${esc(x)}</button>`
   if (d.pays) return payList(d, i, k)
+  if (d.doc) return `<article class="dxc" data-dx="${esc(d.doc)}" data-at="${i}|${k}"></article>`
   if (d.act) return `<div class="jv-card ${d.danger ? 'bad' : ''}"><b>${esc(d.text)}</b>${(d.lines || []).map(x => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}<div>${b('no', T('Cancel', 'Cancelar'), 'ghost')}${b('yes', d.btn, d.danger ? 'danger' : 'gold')}</div></div>`
   return `<div class="jv-do ${d.ok ? 'ok' : ''} ${d.undone ? 'off' : ''}"><span>${d.ok && !d.undone ? '✓ ' : ''}${esc(d.text)}${d.undone ? ` (${esc(T('undone', 'deshecho'))})` : ''}</span>${d.undo && !d.undone ? b('undo', T('Undo', 'Deshacer')) : ''}${d.go || d.home || d.sheet ? b('go', T('Open', 'Abrir')) : ''}</div>` }).join('')
 // "Undo the last one" said in the chat: newest first.
 async function undoLast(chat, steps) {
   const out = []
-  for (const m of [...chat.msgs].reverse()) for (const d of [...(m.done || [])].reverse()) { if (out.length >= steps) break; if (d.undo && !d.undone) { await DO.undo(d.undo); d.undone = true; out.push(d.text) } }
+  for (const m of [...chat.msgs].reverse()) for (const d of [...(m.done || [])].reverse()) { if (out.length >= steps) break; if (d.doc && S.inboxDoc(d.doc)?.status === 'done') { out.push(S.inboxDoc(d.doc).result?.text || d.text); await DX.undoDoc(d.doc) } else if (d.undo && !d.undone) { await DO.undo(d.undo); d.undone = true; out.push(d.text) } }
   return out.length ? 'undone: ' + out.join(' | ') : ''
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -196,6 +200,7 @@ const payList = (d, i, k) => `<form class="jv-pays" data-pays="${i}|${k}"><div c
   <div class="ls">${d.pays.map(p => `<label><input type="checkbox" value="${esc(p.ob)}" data-am="${d.amount && !d.many ? d.amount : p.left}" ${d.many ? '' : 'checked'}><span><b>${esc(p.name)}</b><small>${esc((p.dir === 'in' ? T('Received', 'Recibido') : T('Paid', 'Pagado')) + ' · ' + p.sub)}</small></span><em>${DO.money(d.amount && !d.many ? d.amount : p.left)}</em></label>`).join('')}</div>
   <div class="ft"><label>${esc(T('Date', 'Fecha'))} <input type="date" name="on" value="${esc(d.on || today())}" required></label><button class="btn gold"></button></div></form>`
 function bindDone(el, chat) {
+  el.querySelectorAll('article[data-dx]').forEach(a => { DX.mount(a, a.dataset.dx) })
   el.querySelectorAll('[data-pays]').forEach(f => {
     const [i, k] = f.dataset.pays.split('|'), d = chat.msgs[+i].done[+k], bs = [...f.querySelectorAll('.ls input')], go = f.querySelector('.ft .btn')
     const sum = () => { const on = bs.filter(b => b.checked), one = d.many && on.length === 1; go.disabled = !on.length || (d.many && on.length !== 1); go.textContent = d.many && on.length !== 1 ? T('Choose one', 'Escoge uno') : `${T('Mark', 'Marcar')} ${on.length} · ${DO.money(one ? d.amount : on.reduce((a, b) => a + +b.dataset.am, 0))}` }
@@ -203,7 +208,7 @@ function bindDone(el, chat) {
     f.querySelector('[data-allp]')?.addEventListener('click', () => { const v = !bs.every(b => b.checked); bs.forEach(b => { b.checked = v }); sum() })
     f.onsubmit = async e => { e.preventDefault(); go.disabled = true; try { chat.msgs[+i].done[+k] = await DO.savePays(d, bs.filter(b => b.checked).map(b => b.value), f.on.value); save(st); jarvisView(el) } catch (err) { toast(err.message); sum() } }
   })
-  el.querySelectorAll('[data-dx]').forEach(b => b.onclick = async () => {
+  el.querySelectorAll('button[data-dx]').forEach(b => b.onclick = async () => {
     const [i, k, n] = b.dataset.dx.split('|'), m = chat.msgs[+i], d = m.done[+k]
     if (n === 'go') { if (d.sheet) return (await import('../../portal2/core.js')).propSheet(d.sheet); location.hash = d.home ? '#/home?id=' + d.home : '#/' + d.go; return }
     b.disabled = true
@@ -217,6 +222,17 @@ function bindDone(el, chat) {
 }
 let step = ''
 
+// Files dropped, chosen or photographed: each one gets a card in the chat with what Jarvis read.
+let queuedFiles = null
+export function giveFiles(files) { queuedFiles = [...files]; st.cur = null; save(st); if (location.hash === '#/jarvis') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#/jarvis' }
+async function files(el, list) {
+  if (S.role() === 'viewer' || !list.length) return
+  toast(T('Uploading...', 'Subiendo...')); const ds = await DX.take(list); if (!ds.length) return
+  let chat = st.chats.find(c => c.id === st.cur); if (!chat) { chat = { id: 'c' + Date.now(), title: ds[0].name.slice(0, 60), at: new Date().toISOString(), msgs: [] }; st.chats.unshift(chat); st.cur = chat.id }
+  chat.msgs.push({ role: 'user', content: '📎 ' + ds.map(d => d.name).join(', ') }, { role: 'assistant', content: T('Check what I found and save it.', 'Revisa lo que encontré y guárdalo.'), done: ds.map(d => ({ doc: d.id, text: T('document ', 'documento ') + d.name })) }); chat.at = new Date().toISOString(); save(st)
+  if (document.body.contains(el)) jarvisView(el)
+}
+
 async function ask(el, q) {
   if (busy) return
   let chat = st.chats.find(c => c.id === st.cur)
@@ -229,7 +245,7 @@ async function ask(el, q) {
     if (S.MODE === 'demo') { await new Promise(r => setTimeout(r, 900)); done = await DO.demo(q); reply = done.length ? T('On it.', 'Va.') : t('jv.demo') }
     else {
       // Jarvis asks for data or changes, the portal does it with this person's session and answers back, until it is done.
-      const msgs = chat.msgs.slice(-24).map(m => ({ role: m.role, content: m.content + (m.done ? '\n[Portal: ' + m.done.map(d => d.text + (d.undone ? ' (undone)' : d.act || d.pays ? ' (waiting for confirmation)' : d.ok ? ' (done)' : '')).join(' | ') + ']' : '') })), context = st.ctx ? snapshot() : ''
+      const msgs = chat.msgs.slice(-24).map(m => ({ role: m.role, content: m.content + (m.done ? '\n[Portal: ' + m.done.map(d => d.text + (d.undone ? ' (undone)' : d.doc ? ` (${S.inboxDoc(d.doc)?.status === 'done' ? 'saved: ' + S.inboxDoc(d.doc).result?.text : 'read, waiting for the user to check it; use list new_documents to see what it says'})` : d.act || d.pays ? ' (waiting for confirmation)' : d.ok ? ' (done)' : '')).join(' | ') + ']' : '') })), context = st.ctx ? snapshot() : ''
       for (let k = 0; k < 14; k++) {
         const r = await fetch('/api/jarvis', { method: 'POST', headers: { 'Content-Type': 'application/json', ...S.authHeader() }, body: JSON.stringify({ messages: msgs, can: true, context, lang: getLang() }) })
         const j = await r.json().catch(() => ({}))

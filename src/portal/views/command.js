@@ -6,9 +6,10 @@ import { esc, icon, date, money, modal, toast, photoUrl } from '../ui.js'
 import { daysUntil } from '../score.js'
 import { computeAlerts, dailySummary, cachedSummary, opportunities } from '../alerts.js'
 import { dealBrief } from '../drawer.js'
-import { analyzeDeal, askJarvis } from './jarvis.js'
+import { analyzeDeal, askJarvis, giveFiles } from './jarvis.js'
 import { apptModal } from './calendar.js'
 import { inventorySwitch } from './leads.js'
+import { ACCEPT, drop, waiting } from '../docread.js'
 import { tr, go, hm, LISTS, DEALS, searchList, picker, everyone, propRow, personRow, propSheet, bindRows, msgRows, callRows, numbers, paintTodo, addOwn, missed, forget } from '../../portal2/core.js'
 import '../../portal2/preview.css'
 import './command.css'
@@ -103,7 +104,7 @@ const ACTS = [
 
 // ---------- the screen
 export function command(el) {
-  const ai = el.querySelector('[data-ask] input'), typing = ai && document.activeElement === ai; if (ai) askText = ai.value
+  const ai = el.querySelector('[data-ask] input[name=q]'), typing = ai && document.activeElement === ai; if (ai) askText = ai.value
   const keep = {}; el.querySelectorAll('[data-sc]').forEach(x => { keep[x.dataset.sc] = x.scrollTop })
   forget()
   const ps = S.parcels(), fcN = ps.filter(p => p.foreclosure).length, sum = S.peopleSummary(), n = k => (sum ? sum.n[k].toLocaleString('en-US') : '')
@@ -122,7 +123,7 @@ export function command(el) {
     <div class="cc-b" data-sc="c">${ppl.map((r, i) => `<div class="cc-row"><button class="cc-m" data-o="${i}"><i class="cc-av">${esc(initials(r.title))}</i><span class="g"><b>${esc(r.title)}</b><small>${esc(r.sub === r.title ? tr('No name on file', 'Sin nombre registrado') : r.sub)}</small></span>${KP[r.p.kind] ? pill(KP[r.p.kind], { buyer: 'ok', seller: 'gold' }[r.p.kind] || '') : ''}</button>${r.phone ? `<button class="p2-ic" data-cl="${i}" aria-label="${esc(tr('Call', 'Llamar') + ' ' + r.title)}">${icon('phone')}</button><button class="p2-ic" data-tx="${i}" aria-label="${esc(tr('Message', 'Mensaje') + ' ' + r.title)}">${icon('inbox')}</button>` : ''}</div>`).join('') || empty(sum ? tr('No contacts here yet.', 'Todavía no hay contactos aquí.') : tr('Loading contacts...', 'Cargando contactos...'))}</div><a class="cc-all" href="#/contacts">${esc(tr('View all contacts', 'Ver todos los contactos'))}</a></section>
   <section class="cc-p a-m" data-k="m"><header>${ic('inbox')}<h2><a href="#/inbox">${esc(tr('Messages', 'Mensajes'))}</a></h2>${un ? pill(`${un} ${tr('unread', 'sin leer')}`, 'gold') : ''}</header><div class="cc-b" data-sc="m">${ms.map((r, i) => `<button class="cc-row" data-ms="${i}"><i class="cc-av s">${icon('users')}</i><span class="g one"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span><small class="${r.tone ? 'new' : ''}">${esc(r.right)}</small></button>`).join('') || empty(tr('No messages yet.', 'Todavía no hay mensajes.'))}</div></section>
   <section class="cc-p a-l" data-k="l"><header>${ic('phone')}<h2><a href="#/calls">${esc(tr('Calls', 'Llamadas'))}</a></h2>${mi ? pill(`${mi} ${tr('to review', 'por revisar')}`, 'bad') : ''}</header><div class="cc-b" data-sc="l">${cl.map((r, i) => `<button class="cc-row" data-ca="${i}"><i class="cc-av s ${r.tone ? 'bad' : 'ok'}">${icon('phone')}</i><span class="g one"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span><small class="${r.tone ? 'new' : ''}">${esc(r.right)}</small></button>`).join('') || empty(tr('No calls yet.', 'Todavía no hay llamadas.'))}</div></section>
-  <div class="cc-j"><a class="cc-orb" href="#/jarvis" data-k="j">${face}<strong>Jarvis</strong><small>${esc(tr('AI Real Estate Assistant', 'Asistente de bienes raíces'))}</small></a><form class="cc-ask" data-ask><input name="q" maxlength="2000" autocomplete="off" placeholder="${esc(tr('Ask Jarvis anything...', 'Pregúntale lo que sea a Jarvis...'))}" aria-label="${esc(tr('Ask Jarvis', 'Pregúntale a Jarvis'))}" value="${esc(askText)}"><button aria-label="${esc(tr('Send', 'Enviar'))}"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form><div class="cc-acts">${ACTS.map(([i, x], k) => `<button data-ac="${k}">${ic(i)}<span>${esc(x())}</span></button>`).join('')}</div></div>
+  <div class="cc-j"><a class="cc-orb" href="#/jarvis" data-k="j">${face}<strong>Jarvis</strong><small>${esc(tr('AI Real Estate Assistant', 'Asistente de bienes raíces'))}</small></a><form class="cc-ask" data-ask><input name="q" maxlength="2000" autocomplete="off" placeholder="${esc(tr('Ask Jarvis anything...', 'Pregúntale lo que sea a Jarvis...'))}" aria-label="${esc(tr('Ask Jarvis', 'Pregúntale a Jarvis'))}" value="${esc(askText)}"><label class="cc-clip" title="${esc(tr('Add a document or photo', 'Agregar documento o foto'))}"><input type="file" multiple accept="${ACCEPT}" aria-label="${esc(tr('Add a document or photo', 'Agregar documento o foto'))}"><svg viewBox="0 0 24 24"><path d="M20 11.500l-8.500 8.500a5 5 0 0 1-7-7l8.500-8.500a3.400 3.400 0 0 1 4.800 4.800l-8.500 8.500a1.700 1.700 0 0 1-2.400-2.400l7.700-7.700"/></svg></label><button aria-label="${esc(tr('Send', 'Enviar'))}"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>${waiting().length ? `<a class="cc-docs" href="#/docs">${waiting().length} ${esc(waiting().length === 1 ? tr('document to review', 'documento por revisar') : tr('documents to review', 'documentos por revisar'))}</a>` : ''}<div class="cc-acts">${ACTS.map(([i, x], k) => `<button data-ac="${k}">${ic(i)}<span>${esc(x())}</span></button>`).join('')}</div></div>
   <section class="cc-p a-w" data-k="w"><header>${ic('bolt')}<h2>${esc(tr('Workflow', 'Flujo de trabajo'))}</h2></header><ol class="cc-flow">${fl.map(([i, x, c], k) => `<li><button data-fl="${k}"><i>${ic(i)}${c ? `<em>${c > 999 ? '999+' : c}</em>` : ''}</i><span>${esc(x)}</span></button></li>`).join('')}</ol></section>
   <section class="cc-p a-k" data-k="k"><header>${ic('calendar')}<h2><a href="#/calendar">${esc(tr('Calendar', 'Calendario'))}</a></h2><div class="cc-seg">${[['day', tr('Day', 'Día')], ['week', tr('Week', 'Semana')], ['month', tr('Month', 'Mes')]].map(([k, x]) => `<button data-cm="${k}" class="${mode === k ? 'on' : ''}">${esc(x)}</button>`).join('')}</div></header>
     <div class="cc-nav"><button data-cs="-1" aria-label="${esc(tr('Before', 'Antes'))}">‹</button><b>${esc(range().label)}</b><button data-cs="1" aria-label="${esc(tr('After', 'Después'))}">›</button></div>
@@ -132,6 +133,7 @@ export function command(el) {
   const on = (s, f) => el.querySelectorAll(s).forEach(b => { b.onclick = () => f(b) })
   const af = el.querySelector('[data-ask]'); af.onsubmit = e => { e.preventDefault(); const v = af.q.value.trim(); if (!v) return af.q.focus(); askText = ''; af.reset(); askJarvis(v) }
   if (typing) { const x = af.q; x.focus({ preventScroll: true }); x.setSelectionRange(x.value.length, x.value.length) }
+  af.querySelector('input[type=file]').onchange = e => { if (e.target.files.length) giveFiles(e.target.files) }; drop(el, giveFiles)
   on('[data-dt]', b => { dTab = b.dataset.dt; command(el) })
   on('[data-ft]', b => { fcTab = b.dataset.ft; command(el) }); on('[data-pk]', b => { kind = b.dataset.pk; command(el) }); on('[data-cm]', b => { mode = b.dataset.cm; shift = 0; command(el) }); on('[data-cs]', b => { shift += +b.dataset.cs; command(el) })
   on('[data-fc]', b => propSheet(fc[+b.dataset.fc].id)); bindRows(el.querySelector('.a-c'), ppl); on('[data-ms]', b => ms[+b.dataset.ms].open()); on('[data-ca]', b => cl[+b.dataset.ca].open())

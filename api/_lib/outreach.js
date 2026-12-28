@@ -17,7 +17,10 @@ export function sb() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
   const h = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
   const rest = (path, init = {}) => fetch(`${url}/rest/v1/${path}`, { ...init, headers: { ...h, ...(init.headers || {}) } })
-  return { ok: !!(url && key), url, rest }
+  const obj = p => `${url}/storage/v1/object/home-docs/${p.split('/').map(encodeURIComponent).join('/')}`
+  const file = p => fetch(obj(p), { headers: { apikey: key, Authorization: `Bearer ${key}` } })
+  const put = (p, buf, mime) => fetch(obj(p), { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: buf })
+  return { ok: !!(url && key), url, rest, file, put }
 }
 
 export async function sendSms({ from, to, body, statusCallback }) {

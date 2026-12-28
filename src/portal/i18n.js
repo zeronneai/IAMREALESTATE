@@ -358,6 +358,7 @@ const D = {
   'top.calendar': ['Calendar', 'Calendario'],
   'top.cartera': ['Payments', 'Pagos'],
   'top.jarvis': ['Jarvis AI', 'Jarvis AI'],
+  'nav.docs': ['Documents to review', 'Documentos por revisar'], 'dx.e_type': ['Use PDF, a photo (JPG, PNG) or Word (.docx)', 'Usa PDF, foto (JPG, PNG) o Word (.docx)'],
   'nav.inventory': ['Inventory', 'Inventario'],
   'nav.mortgages': ['Mortgage statements', 'Estados de hipoteca'],
   'nav.import': ['Import center', 'Importar datos'],

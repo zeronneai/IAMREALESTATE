@@ -1,0 +1,7 @@
+// Sample portal only: what Jarvis would read, without the AI.
+export function sample(name, homes) {
+  const h = homes[0] || {}, n = String(name).toLowerCase(), base = { unclear: [], parties: [], property_address: h.address, zip: h.zip, unit: null, document_date: '2026-12-01' }
+  if (/lease/.test(n)) return { documents: [{ ...base, kind: 'lease', title: 'Residential lease (sample)', unit: '9', summary: 'Lease for unit 9 from Jan 1, 2027, $850 a month.', parties: [{ role: 'tenant', name: 'Sample Tenant', phone: '9155550177', email: 'tenant@example.com' }], lease: { rent: 850, deposit: 850, start: '2027-01-01', end: '2027-12-31', due_day: 1 } }] }
+  if (/insur/.test(n)) return { documents: [{ ...base, kind: 'insurance', title: 'Home insurance (sample)', summary: 'Yearly policy, $1,280.', parties: [], bill: { vendor: 'Sample Insurance Co', amount: 1280, due_date: '2027-02-15', frequency: 'yearly', what: 'Home insurance', policy_end: '2028-02-15' } }] }
+  return { documents: [{ ...base, kind: 'mortgage_statement', title: 'Mortgage statement (sample)', summary: 'Statement for January. $702 due on Feb 1, 2027.', parties: [{ role: 'lender', name: 'Sample Mortgage Servicing LLC' }], unclear: ['Late fee read as $99,870, too high to be right. Left empty.'], loan: { lender: 'Sample Mortgage Servicing LLC', balance: 99870, rate: 7.25, payment: 702, escrow: 180, amount_due: 702, due_date: '2027-02-01', due_day: 1, statement_date: '2027-01-12', past_due: 0, late_fee: null } }] }
+}
