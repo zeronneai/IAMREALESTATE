@@ -18,7 +18,7 @@ A file can hold several documents (for example a lease and an insurance policy).
 "purchase": {"price","date","cash_paid"}   cash_paid = all the money the company itself put in to buy: cash to the seller, plus past due payments it paid, plus closing costs it paid. Checks from the company in the same file count. This is the one number you may add up; say in unclear what you added. Money paid by the seller does not count. null when the file does not show it.
 A purchase that keeps the seller's loan (subject to) also fills "loan" with that loan as the purchase contract states it: lender, balance, payment, rate, past_due.
 "contact": {"first","last","phone","email","kind" (buyer|seller|renter|investor|other),"notes"}
-"unclear": list of short notes about anything hard to read, missing or that does not add up.
+"unclear" (max 5, in plain words a person in the office understands, never the names of these fields): list of short notes about anything hard to read, missing or that does not add up.
 A payment coupon is a mortgage_statement. When a payment covers principal and interest only, say so in unclear. Papers of the same purchase (contract, checks, deed, note) are separate documents with the same property_address: if one shows the street number written differently from the others, use the right one and say it in unclear.
 Rules: copy only what is written; null when it is not there; never calculate or guess (only cash_paid may be added up). If a number could be two things, leave it null and say so in unclear. Never return Social Security, driver license, passport, bank account or card numbers; of a loan number only the last 4 digits.`
 
