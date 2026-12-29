@@ -94,7 +94,7 @@ const TOP = [['dashboard', 'dashboard'], ['properties', 'foreclosures'], ['deals
 // Computer: the Dashboard stays put and every section opens as a window on top of it. Phone and finance role: normal pages.
 const popMode = () => innerWidth > 860 && allowed('dashboard')
 const winEl = () => $('.w2.cw')
-let stack = []
+let stack = [], finSeen = false // payments arrive a moment after the page: open sections are painted again once
 function closeWin() { const w = winEl(); stack = []; if (!w) return; delete $('.view', w).dataset.route; w.remove(); document.body.classList.remove('w2-on') }
 function openWin(r) {
   let w = winEl()
@@ -258,7 +258,7 @@ function topCounts() { const n = { inbox: S.unreadCount(), calls: ROUTES.calls.c
 function refreshCounts() { topCounts(); $$('.nav a').forEach(a => { const r = ROUTES[a.dataset.r]; const c = a.querySelector('.count'); if (c && r.count) c.textContent = r.count() }) }
 
 let pend
-function rerender() { clearTimeout(pend); pend = setTimeout(() => { refreshCounts(); const { route: r } = parseHash(); if ($('.modal')) return; if (popMode()) { ROUTES.dashboard.render($('#view'), {}); if (r === 'dashboard') return } if (!ROUTES[r].still) ROUTES[r].render($('.w2.cw .view') || $('#view'), {}) }, 60) }
+function rerender() { clearTimeout(pend); pend = setTimeout(() => { refreshCounts(); const { route: r } = parseHash(); if ($('.modal')) return; if (S.financeLoads() && !finSeen) { finSeen = true; const v = $('.w2.cw .view') || $('#view'); if (['cartera', 'home', 'inventory', 'portfolio', 'finance', 'mortgages'].includes(r) && !v?.contains(document.activeElement?.closest?.('input, textarea, select') || null)) return route() } if (popMode()) { ROUTES.dashboard.render($('#view'), {}); if (r === 'dashboard') return } if (!ROUTES[r].still) ROUTES[r].render($('.w2.cw .view') || $('#view'), {}) }, 60) }
 
 function login(opts = {}) {
   app.className = ''

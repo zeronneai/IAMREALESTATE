@@ -1128,6 +1128,8 @@ export async function removeAdjustment(id) {
   await loadFinance()
   if (was) await resyncPay(was.oblId, was.period)
 }
+let finLoads = 0
+export const financeLoads = () => finLoads
 export async function loadFinance() {
   if (!sb) return
   // Two years of history. The database answers 1000 rows at a time, so it is read in pages.
@@ -1145,7 +1147,7 @@ export async function loadFinance() {
   numsReady = !nb.error; nums = nb.error ? [] : (nb.data || []).map(numRow)
   loadInboxDocs().catch(() => {})
   docsReady = !d.error; homeDocs = d.error ? [] : (d.data || []).map(docRow)
-  emit()
+  finLoads++; emit()
 }
 // Does an obligation fall in this period (YYYY-MM-01)?
 export function applies(ob, period) {
