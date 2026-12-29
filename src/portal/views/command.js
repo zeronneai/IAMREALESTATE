@@ -61,14 +61,14 @@ const KC = { showing: '#4aa3ff', call: '#f5c542', meeting: '#b06bff', inspection
 function kpis() {
   const ps = S.parcels(), inv = S.inventory().filter(v => v.status !== 'sold'), fc = ps.filter(p => p.foreclosure), next = fc.filter(p => !dead(p) && p._d?.daysToSale >= 0).length
   const of = n => (n < inv.length ? tr(`${n} of ${inv.length} homes on file`, `${n} de ${inv.length} casas con dato`) : ''), sum = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0)
-  const arv = inv.filter(v => v.arv > 0), owe = inv.filter(v => S.homeFacts(v).balance > 0)
+  const arv = inv.filter(v => v.arv > 0), bal = v => S.homeNumbers(v.id)?.owed ?? S.homeFacts(v).balance ?? 0, owe = inv.filter(v => bal(v) > 0)
   // What goes out in the next 30 days: unpaid mortgages and bills by due date, plus statements of homes with no mortgage set up.
   const n = new Date(), soon = d => { const x = daysUntil(d); return x >= 0 && x <= 30 }
   const items = [0, 1].flatMap(k => S.periodItems(S.monthStart(new Date(n.getFullYear(), n.getMonth() + k, 1)))).filter(i => i.ob.dir === 'out' && !i.pay && i.status !== 'waived' && soon(i.due))
   const set = new Set(S.obligations().filter(o => o.kind === 'mortgage' && o.active !== false).map(o => o.invId))
   const due = sum(items, i => i.amount) + sum(inv.filter(v => !set.has(v.id)).flatMap(v => (v.statements || []).filter(s => !s.paid && s.dueDate && soon(s.dueDate))), s => s.amountDue)
   return [['properties', ps.length, tr('Total properties', 'Propiedades'), '#/properties', ''], ['gavel', fc.length, tr('Foreclosures', 'Remates'), '#/properties?sec=fc', tr(`${next} still going to auction`, `${next} todavía van a subasta`)], ['flame', ps.filter(p => p._score >= 70 && !dead(p)).length, tr('Hot leads (70+)', 'Prospectos calientes (70+)'), '#/lists', ''],
-    ['coin', arv.length ? money(sum(arv, v => v.arv), true) : 'n/a', tr('Inventory value (ARV)', 'Valor de inventario (ARV)'), '#/cartera?tab=homes', of(arv.length)], ['mortgages', owe.length ? money(sum(owe, v => S.homeFacts(v).balance), true) : 'n/a', tr('Mortgage debt', 'Deuda hipotecaria'), '#/cartera?tab=numbers', of(owe.length)], ['calendar', money(due, true), tr('To pay, next 30 days', 'Por pagar, próximos 30 días'), '#/cartera?tab=month', '']]
+    ['coin', arv.length ? money(sum(arv, v => v.arv), true) : 'n/a', tr('Inventory value (ARV)', 'Valor de inventario (ARV)'), '#/cartera?tab=homes', of(arv.length)], ['mortgages', owe.length ? money(sum(owe, bal), true) : 'n/a', tr('Mortgage debt', 'Deuda hipotecaria'), '#/cartera?tab=numbers', of(owe.length)], ['calendar', money(due, true), tr('To pay, next 30 days', 'Por pagar, próximos 30 días'), '#/cartera?tab=month', '']]
 }
 function flow() {
   const ps = S.parcels().filter(p => !dead(p)), n = s => ps.filter(p => p.status === s).length
