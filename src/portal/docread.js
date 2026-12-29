@@ -72,11 +72,31 @@ export function plan(d, v) {
   } else if (v && d.kind === 'lien' && d.lien) {
     const s = [d.lien.holder, d.lien.amount ? usd(d.lien.amount) : '', d.lien.date].filter(Boolean).join(' '); add('lien', T('Lien', 'Gravamen'), nums.liens && !norm(nums.liens).includes(norm(d.lien.holder)) ? `${nums.liens}; ${s}` : s, { type: 'text', old: nums.liens }); patchHome([['lien', 'liens']])
   } else if (v && d.kind === 'purchase' && d.purchase) {
-    add('price', T('Purchase price', 'Precio de compra'), d.purchase.price, { old: v.purchasePrice || null }); add('bought', T('Bought on', 'Fecha de compra'), d.purchase.date, { type: 'date', old: v.acquiredOn }); add('cash', T('Cash invested', 'Efectivo invertido'), d.purchase.cash_paid, { old: nums.cashInvested }); patchHome([['price', 'purchase_price'], ['bought', 'acquired_on'], ['cash', 'cash_invested']])
+    add('price', T('Purchase price', 'Precio de compra'), d.purchase.price, { old: v.purchasePrice || null }); add('bought', T('Bought on', 'Fecha de compra'), d.purchase.date, { type: 'date', old: v.acquiredOn }); add('cash', T('Cash invested', 'Efectivo invertido'), d.purchase.cash_paid || null, { old: nums.cashInvested }); patchHome([['price', 'purchase_price'], ['bought', 'acquired_on'], ['cash', 'cash_invested']])
+    if (d.loan) { // bought keeping the seller's loan
+      add('owed', T('Loan balance', 'Saldo del préstamo'), l.balance, { old: nums.owed ?? S.homeFacts(v).balance }); add('rate', T('Interest rate', 'Tasa de interés'), l.rate, { type: 'pct', old: nums.rate }); add('lender', T('Lender', 'Banco'), l.lender || party(d, 'lender').name, { type: 'text', old: nums.lender }); patchHome([['owed', 'owed'], ['rate', 'rate'], ['lender', 'lender']])
+      if (l.payment) { const { cur, many } = recur('mortgage', 'monthly', l.lender || party(d, 'lender').name, { due_day: l.due_day || 1 }); add('monthly', T('Monthly mortgage payment', 'Pago mensual de la hipoteca'), l.payment, { old: cur?.amount, on: !many, warn: many ? T('This home has several mortgages. Checked, it adds another one.', 'Esta casa tiene varias hipotecas. Si la marcas, agrega otra.') : '' }) }
+    }
   }
   const c = d.kind === 'contact_form' && d.contact ? d.contact : ['lease', 'wrap_contract'].includes(d.kind) ? (p => (p.name && (p.phone || p.email) ? { first: p.name.split(' ')[0], last: p.name.split(' ').slice(1).join(' '), phone: p.phone, email: p.email, kind: d.kind === 'lease' ? 'renter' : 'buyer' } : null))(party(d, d.kind === 'lease' ? 'tenant' : 'buyer')) : null
   if (c && (c.phone || c.email) && S.role() !== 'finance') { add('contact', T('Add to contacts', 'Agregar a contactos'), [c.first, c.last].filter(Boolean).join(' ') || c.phone || c.email, { type: 'text', info: [c.phone, c.email].filter(Boolean).join(' · '), on: d.kind === 'contact_form' }); todo.push(async x => { if (x.contact == null) return null; const [f, ...r] = String(x.contact).split(' '), ex = (await S.searchPeople(c.phone || c.email))[0]; if (ex) return { text: T('contact was already there', 'el contacto ya estaba') }; return DO.confirm({ name: 'contact', input: { first: f, last: r.join(' '), phone: c.phone || undefined, email: c.email || undefined, kind: ['buyer', 'seller', 'renter', 'investor'].includes(c.kind) ? c.kind : 'other', notes: c.notes || undefined } }) }) }
   return { rows, todo }
+}
+// Papers of one file talk about the same loan: the newest facts win, and the same value is not asked twice.
+export function tidy(parts) {
+  const off = (r, warn) => { r.on = false; r.warn = r.warn || warn }, ago = x => (Date.now() - new Date(x + 'T12:00')) / 864e5
+  for (const p of parts) {
+    const l = p.d.loan || {}, mates = parts.filter(q => q !== p && p.v && q.v?.id === p.v.id), get = k => p.rows.find(r => r.k === k)
+    if (p.d.kind === 'loan_document') {
+      const owed = get('owed'), pay = get('monthly')
+      if (owed && l.balance == null && (owed.old > 0 || mates.some(q => q.d.loan?.balance))) off(owed, T('This is the original loan, not what is owed today.', 'Es el préstamo original, no lo que se debe hoy.'))
+      if (pay && (pay.old > pay.val || mates.some(q => q.d.loan?.payment > pay.val || q.d.loan?.amount_due > pay.val))) off(pay, T('Looks like principal and interest only. The full payment is higher.', 'Parece solo capital e intereses. El pago completo es mayor.'))
+    }
+    if (p.d.kind === 'mortgage_statement' && (l.due_date || l.statement_date) && ago(l.due_date || l.statement_date) > 45) for (const r of p.rows) if (['amount_due', 'due_date', 'late_fee', 'past_due', 'balance'].includes(r.k)) off(r, T('Old statement.', 'Estado de cuenta viejo.'))
+  }
+  const seen = new Set()
+  for (const p of [...parts].sort((a, b) => (b.d.kind === 'purchase' && b.d.loan ? 1 : 0) - (a.d.kind === 'purchase' && a.d.loan ? 1 : 0))) if (p.v) p.rows = p.rows.filter(r => { if (!['bought', 'price', 'rate', 'lender', 'owed', 'monthly'].includes(r.k) || !r.on) return true; const k = `${p.v.id}|${r.k}|${norm(r.val)}`; if (seen.has(k)) return false; seen.add(k); return true })
+  return parts
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
@@ -98,7 +118,7 @@ export function mount(box, id, { onDone } = {}) {
     box.innerHTML = head + `<p class="${x.status === 'done' ? 'dx-ok' : 'muted'}">${x.status === 'done' ? '✓ ' + esc(x.result?.text || T('Saved', 'Guardado')) : esc(T('Removed from the list', 'Quitado de la lista'))}</p><footer>${x.result?.home ? `<a class="btn sm ghost" href="#/home?id=${esc(x.result.home)}">${esc(T('Open the home', 'Abrir la casa'))}</a>` : ''}<button class="btn sm ghost" data-back>${esc(T('Undo', 'Deshacer'))}</button></footer>`
     openIt(); box.querySelector('[data-back]').onclick = async b => { b.target.disabled = true; try { await undoDoc(id) } catch (err) { toast(err.message) } redo() }; return
   }
-  const docs = x.data?.documents || [], parts = docs.map((d, i) => { const g = matchHome(d), hid = e.home[i] ?? g?.id ?? '', v = homes.find(h => h.id === hid) || null; return { d, i, v, auto: !(i in e.home) && !!g, ...plan(d, v) } })
+  const docs = x.data?.documents || [], mate = d => { const w = words(d.property_address).filter(k => !/^\d+$/.test(k)); return w.length ? docs.map(matchHome).find(h => h && w.every(k => words(h.address).includes(k))) || null : null }, parts = docs.map((d, i) => { const g = matchHome(d) || mate(d), hid = e.home[i] ?? g?.id ?? '', v = homes.find(h => h.id === hid) || null; return { d, i, v, auto: !(i in e.home) && !!g, ...plan(d, v) } }); tidy(parts)
   const field = (r, i) => { const key = `${i}.${r.k}`, val = e.val[key] ?? r.val, on = e.off[key] == null ? r.on : !e.off[key]; if (r.info && r.val == null) return `<p class="dx-note">${esc(r.info)}</p>`
     return `<div class="dx-row ${on ? '' : 'off'}"><label><input type="checkbox" data-ck="${key}" ${on ? 'checked' : ''}><span>${esc(r.label)}${r.info ? `<small>${esc(r.info)}</small>` : ''}${r.old != null && r.old !== '' && r.old !== 0 ? `<small>${esc(T('now', 'ahora'))}: ${esc(r.type === 'money' ? usd(r.old) : r.type === 'pct' ? r.old + '%' : r.type === 'date' ? date(r.old) : r.old)}</small>` : ''}${r.warn ? `<small class="dx-bad">${esc(r.warn)}</small>` : ''}</span></label><span class="dx-v">${r.type === 'money' ? '$' : ''}<input data-v="${key}" ${r.type === 'date' ? 'type="date"' : r.type === 'text' ? 'type="text" maxlength="300"' : 'type="number" step="any" min="0"'} value="${esc(val)}" aria-label="${esc(r.label)}">${r.type === 'pct' ? '%' : ''}</span></div>` }
   box.innerHTML = head + parts.map(({ d, i, v, rows, auto }) => `<section><h4>${esc(K[d.kind])}</h4><p>${esc(d.summary || d.title || '')}</p>
